@@ -1,6 +1,6 @@
 // Reminders: recurring notifications chosen by the user, active during the Fast or during the Eating
 // window (see GLOSSARY.md). Pure TypeScript, like the rest of the engine.
-import { declaredFor, fastsBetween, type DeclaredStatus, type FastOverride, type PlanVersion, type RamadanContext } from './schedule';
+import { asLived, fastsBetween, type DeclaredStatus, type FastOverride, type PlanVersion, type RamadanContext } from './schedule';
 
 export type Reminder = {
   id: string;
@@ -29,11 +29,7 @@ function periods(
 ): { start: Date; end: Date }[] {
   // A week and a day on each side finds the Fasts around the Eating windows that touch [now, to].
   const around = [new Date(now.getTime() - 8 * DAY_MS), new Date(to.getTime() + 8 * DAY_MS)] as const;
-  const fasts = fastsBetween(versions, ...around, overrides, ramadan).flatMap((f) => {
-    const mine = declaredFor(f, declared);
-    if (!mine) return [f];
-    return mine.status === 'broken' ? [{ ...f, end: mine.brokenAt }] : [];
-  });
+  const fasts = fastsBetween(versions, ...around, overrides, ramadan).flatMap((f) => asLived(f, declared) ?? []);
   // No drinking during a Ramadan Fast: a Fast Reminder stays quiet then (ticket #13 moves it after Iftar).
   if (period === 'fast') return fasts.filter((f) => !f.ramadan);
   return fasts.slice(1).map((next, i) => ({ start: fasts[i].end, end: next.start }));

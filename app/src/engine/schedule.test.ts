@@ -5,10 +5,12 @@ import {
   effectiveFromForNewPlan,
   fastAt,
   fastsBetween,
+  fastStartingNow,
   latestStartedFast,
   monthDays,
   nearestClock,
   overrideError,
+  startAfterPreviousFast,
   statusOf,
   type Plan,
   type PlanVersion,
@@ -471,5 +473,96 @@ describe('Ramadan Fasts', () => {
       kind: 'eating',
       nextFast: { start: at(2026, 3, 3, 6) },
     });
+  });
+});
+
+describe('a new Plan whose Fast should already be on', () => {
+  // Fasts from 18:00 to 12:00.
+  const evening: Plan = { eatingWindowStart: { hour: 12, minute: 0 }, eatingWindowMinutes: 360, days: EVERY_DAY };
+
+  it('starts with its Fast in progress, right after the previous Fast, when saved during an Eating window', () => {
+    // OMAD Eating window 19:00 → 20:00; at 19:30 the new Plan says the Fast began at 18:00.
+    const now = at(2026, 11, 28, 19, 30);
+    const from = effectiveFromForNewPlan(omadAlways, evening, now);
+    const versions = [...omadAlways, since(evening, from)];
+    const moved = startAfterPreviousFast(versions, now);
+
+    expect(from).toEqual(at(2026, 11, 28, 18));
+    // The previous Fast ended at 19:00: the new one starts then, so they never overlap.
+    expect(moved).toEqual({ plannedStart: at(2026, 11, 28, 18), start: at(2026, 11, 28, 19), end: at(2026, 11, 29, 12) });
+    expect(currentState(versions, now, [], [moved!])).toMatchObject({ kind: 'fasting', fast: { start: at(2026, 11, 28, 19) } });
+    expect(span(fastsBetween(versions, at(2026, 11, 27), now, [moved!]))).toEqual([
+      [at(2026, 11, 26, 20), at(2026, 11, 27, 19)],
+      [at(2026, 11, 27, 20), at(2026, 11, 28, 19)],
+      [at(2026, 11, 28, 19), at(2026, 11, 29, 12)],
+    ]);
+  });
+
+  it('needs no change when the new Fast starts after the previous one ended', () => {
+    // Fasts from 19:30: at 19:45 (OMAD Eating window) the new Fast is on, and began after the OMAD Fast ended at 19:00.
+    const late: Plan = { eatingWindowStart: { hour: 12, minute: 0 }, eatingWindowMinutes: 450, days: EVERY_DAY };
+    const now = at(2026, 11, 28, 19, 45);
+    const from = effectiveFromForNewPlan(omadAlways, late, now);
+    expect(from).toEqual(at(2026, 11, 28, 19, 30));
+    expect(startAfterPreviousFast([...omadAlways, since(late, from)], now)).toBeUndefined();
+  });
+
+  it('still waits for the end of the Fast in progress, and for the Eating window of the new Plan', () => {
+    expect(effectiveFromForNewPlan(omadAlways, evening, at(2026, 11, 28, 8))).toEqual(at(2026, 11, 28, 19));
+    expect(effectiveFromForNewPlan(omadAlways, sixteenEight, at(2026, 11, 28, 19, 30))).toEqual(at(2026, 11, 28, 19, 30));
+  });
+});
+
+describe('fastStartingNow', () => {
+  it('starts the next Fast now, during the Eating window, and the user is fasting', () => {
+    const now = at(2026, 3, 3, 19, 30); // OMAD Eating window 19:00 → 20:00
+    const result = fastStartingNow(omadAlways, now);
+
+    expect(result).toEqual({ override: { plannedStart: at(2026, 3, 3, 20), start: now, end: at(2026, 3, 4, 19) } });
+    if ('override' in result) {
+      expect(currentState(omadAlways, now, [], [result.override])).toMatchObject({ kind: 'fasting', fast: { start: now } });
+    }
+  });
+
+  it('refuses with a clear message when there is no Fast to start, or when it would last a day or more', () => {
+    expect(fastStartingNow(omadAlways, at(2026, 3, 3, 8))).toEqual({ error: 'Un Fast est déjà en cours.' });
+    // Mondays only: on Tuesday the next Fast ends next Monday.
+    const mondays = [since({ ...omad, days: [1] }, at(2000, 1, 1))];
+    expect(fastStartingNow(mondays, at(2026, 3, 3, 8))).toEqual({ error: 'Le prochain Fast est trop loin pour commencer maintenant.' });
+  });
+});
+
+describe('the Fast as lived: Broken ends at its time, Skipped did not happen', () => {
+  const now = at(2026, 3, 3, 10);
+  const broken = { fastStart: at(2026, 3, 2, 20), status: 'broken' as const, brokenAt: at(2026, 3, 3, 9) };
+  const evening: Plan = { eatingWindowStart: { hour: 12, minute: 0 }, eatingWindowMinutes: 360, days: EVERY_DAY };
+
+  it('lets the next Fast start now after a Broken one, without counting its planned end', () => {
+    // Broken at 18:30 instead of 19:00; at 19:15 the user starts the next Fast.
+    const lateBreak = { ...broken, brokenAt: at(2026, 3, 3, 18, 30) };
+    const evening = at(2026, 3, 3, 19, 15);
+    expect(fastStartingNow(omadAlways, evening, [lateBreak])).toEqual({
+      override: { plannedStart: at(2026, 3, 3, 20), start: evening, end: at(2026, 3, 4, 19) },
+    });
+  });
+
+  it('lets a new Plan take over right away after a Broken Fast, starting its own Fast at the Broken time', () => {
+    // Fasts from 06:00: at 10:00, after a Broken at 09:00, the new Plan says the user is fasting.
+    const morning: Plan = { eatingWindowStart: { hour: 0, minute: 0 }, eatingWindowMinutes: 360, days: EVERY_DAY };
+    const from = effectiveFromForNewPlan(omadAlways, morning, now, [], undefined, [broken]);
+    const versions = [...omadAlways, since(morning, from)];
+
+    expect(from).toEqual(at(2026, 3, 3, 6));
+    expect(startAfterPreviousFast(versions, now, [], undefined, [broken])).toEqual({
+      plannedStart: at(2026, 3, 3, 6),
+      start: at(2026, 3, 3, 9),
+      end: at(2026, 3, 4, 0),
+    });
+    expect(effectiveFromForNewPlan(omadAlways, evening, now, [], undefined, [broken])).toEqual(now);
+  });
+
+  it('says when the next Fast is too far away to start now', () => {
+    const mondays = [since({ ...omad, days: [1] }, at(2000, 1, 1))];
+    expect(fastStartingNow(mondays, at(2026, 3, 3, 8))).toEqual({ error: 'Le prochain Fast est trop loin pour commencer maintenant.' });
   });
 });
