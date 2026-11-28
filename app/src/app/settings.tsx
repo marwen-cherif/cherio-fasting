@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, StyleSheet, Switch, View } from 'react-native';
 import { EATING_WINDOW_ENDING_MINUTES, type NotificationKind, type NotificationSettings } from '../engine/notifications';
 import { rescheduleNotifications } from '../notifications';
 import { PermissionsWarning } from '../PermissionsWarning';
 import { exportBackup, importBackup } from '../storage/backup';
 import { loadNotificationSettings, saveNotificationSetting } from '../storage/settings';
+import { Button, Loading, Screen, space, Text, useColors } from '../ui';
 
 const KINDS: { kind: NotificationKind; label: string }[] = [
   { kind: 'fastStart', label: 'Début du Fast' },
@@ -17,7 +18,8 @@ export default function SettingsScreen() {
   useEffect(() => {
     loadNotificationSettings().then(setSettings);
   }, []);
-  if (!settings) return <ActivityIndicator style={styles.screen} />;
+  const c = useColors();
+  if (!settings) return <Loading />;
 
   const toggle = async (kind: NotificationKind, enabled: boolean) => {
     setSettings((s) => s && { ...s, [kind]: enabled });
@@ -52,37 +54,34 @@ export default function SettingsScreen() {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.screen}>
+    <Screen scroll>
       <PermissionsWarning />
-      <Text style={styles.heading}>Notifications</Text>
+      <Text variant="heading">Notifications</Text>
       {KINDS.map(({ kind, label }) => (
         <View key={kind} style={styles.row}>
           <Text style={styles.label}>{label}</Text>
-          <Switch value={settings[kind]} onValueChange={(v) => toggle(kind, v)} accessibilityLabel={label} />
+          <Switch
+            value={settings[kind]}
+            onValueChange={(v) => toggle(kind, v)}
+            trackColor={{ true: c.accent, false: c.borderStrong }}
+            thumbColor={c.surface}
+            accessibilityLabel={label}
+          />
         </View>
       ))}
 
-      <Text style={styles.heading}>Sauvegarde</Text>
-      <Text style={styles.hint}>
+      <Text variant="heading">Sauvegarde</Text>
+      <Text variant="small">
         Un fichier JSON avec toutes tes données, à ranger où tu veux. L'import fusionne : la version la plus récente de chaque
         enregistrement gagne.
       </Text>
-      <Pressable onPress={backup} style={styles.button} accessibilityRole="button">
-        <Text style={styles.buttonText}>Exporter mes données</Text>
-      </Pressable>
-      <Pressable onPress={restore} style={styles.button} accessibilityRole="button">
-        <Text style={styles.buttonText}>Importer une sauvegarde</Text>
-      </Pressable>
-    </ScrollView>
+      <Button variant="secondary" label="Exporter mes données" onPress={backup} />
+      <Button variant="secondary" label="Importer une sauvegarde" onPress={restore} />
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { padding: 24, gap: 12, backgroundColor: '#fff', flexGrow: 1 },
-  heading: { fontSize: 18, fontWeight: '600', marginTop: 12 },
-  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  label: { fontSize: 16, flex: 1 },
-  hint: { fontSize: 14, color: '#555' },
-  button: { borderWidth: 1, borderColor: '#222', borderRadius: 12, padding: 14, alignItems: 'center' },
-  buttonText: { fontSize: 16, color: '#222' },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[3] },
+  label: { flex: 1 },
 });

@@ -1,10 +1,11 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert } from 'react-native';
 import type { Reminder } from '../../engine/reminders';
 import { clock, hours as hoursText, parseClock } from '../../format';
 import { rescheduleNotifications } from '../../notifications';
 import { deleteReminder, loadReminders, saveReminder } from '../../storage/reminders';
+import { Button, Chip, Field, Loading, Row, Screen, space, Text } from '../../ui';
 import { useStored } from '../../useStored';
 
 const NEW: Reminder = { id: '', label: '', period: 'fast', paused: false, every: { minutes: 120 } };
@@ -13,9 +14,14 @@ const NEW: Reminder = { id: '', label: '', period: 'fast', paused: false, every:
 export default function ReminderScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [reminders] = useStored(loadReminders);
-  if (!reminders) return <ActivityIndicator style={styles.screen} />;
+  if (!reminders) return <Loading />;
   const reminder = id === 'new' ? NEW : reminders.find((r) => r.id === id);
-  if (!reminder) return <Text style={styles.screen}>Ce Reminder n'existe plus.</Text>;
+  if (!reminder)
+    return (
+      <Screen>
+        <Text>Ce Reminder n'existe plus.</Text>
+      </Screen>
+    );
   return <ReminderForm reminder={reminder} />;
 }
 
@@ -62,11 +68,11 @@ function ReminderForm({ reminder }: { reminder: Reminder }) {
     ]);
 
   return (
-    <ScrollView contentContainerStyle={styles.screen}>
-      <Text style={styles.heading}>Libellé</Text>
-      <TextInput style={styles.input} value={label} onChangeText={setLabel} placeholder="Boire de l'eau" accessibilityLabel="Libellé du Reminder" />
+    <Screen scroll>
+      <Text variant="heading">Libellé</Text>
+      <Field value={label} onChangeText={setLabel} placeholder="Boire de l'eau" accessibilityLabel="Libellé du Reminder" />
 
-      <Text style={styles.heading}>Quand</Text>
+      <Text variant="heading">Quand</Text>
       <Choice
         options={[
           ['fast', 'Pendant le Fast'],
@@ -76,7 +82,7 @@ function ReminderForm({ reminder }: { reminder: Reminder }) {
         onChange={setPeriod}
       />
 
-      <Text style={styles.heading}>Fréquence</Text>
+      <Text variant="heading">Fréquence</Text>
       <Choice
         options={[
           ['every', 'Toutes les X heures'],
@@ -86,59 +92,35 @@ function ReminderForm({ reminder }: { reminder: Reminder }) {
         onChange={setKind}
       />
       {kind === 'every' ? (
-        <TextInput style={styles.input} value={hours} onChangeText={setHours} keyboardType="decimal-pad" accessibilityLabel="Intervalle en heures" />
+        <Field value={hours} onChangeText={setHours} keyboardType="decimal-pad" accessibilityLabel="Intervalle en heures" />
       ) : (
-        <TextInput style={styles.input} value={times} onChangeText={setTimes} keyboardType="numbers-and-punctuation" accessibilityLabel="Heures fixes, séparées par des virgules" />
+        <Field value={times} onChangeText={setTimes} keyboardType="numbers-and-punctuation" accessibilityLabel="Heures fixes, séparées par des virgules" />
       )}
 
       {errors.map((e) => (
-        <Text key={e} style={styles.error}>
+        <Text key={e} variant="error">
           {e}
         </Text>
       ))}
-      <Pressable onPress={save} disabled={saving || errors.length > 0} style={[styles.button, (saving || errors.length > 0) && styles.buttonOff]} accessibilityRole="button">
-        <Text style={styles.buttonText}>{saving ? 'Enregistrement…' : 'Enregistrer'}</Text>
-      </Pressable>
+      <Button
+        label={saving ? 'Enregistrement…' : 'Enregistrer'}
+        onPress={save}
+        disabled={saving || errors.length > 0}
+        style={{ marginTop: space[4] }}
+      />
       {reminder.id !== '' && (
-        <Pressable onPress={remove} disabled={saving} style={styles.delete} accessibilityRole="button">
-          <Text style={styles.deleteText}>Supprimer</Text>
-        </Pressable>
+        <Button variant="danger" label="Supprimer" onPress={remove} disabled={saving} />
       )}
-    </ScrollView>
+    </Screen>
   );
 }
 
 function Choice<T extends string>({ options, value, onChange }: { options: [T, string][]; value: T; onChange: (v: T) => void }) {
   return (
-    <View style={styles.row}>
+    <Row>
       {options.map(([v, text]) => (
-        <Pressable
-          key={v}
-          onPress={() => onChange(v)}
-          style={[styles.chip, value === v && styles.chipOn]}
-          accessibilityRole="radio"
-          accessibilityState={{ checked: value === v }}
-        >
-          <Text style={[styles.chipText, value === v && styles.chipTextOn]}>{text}</Text>
-        </Pressable>
+        <Chip key={v} label={text} selected={value === v} onPress={() => onChange(v)} role="radio" />
       ))}
-    </View>
+    </Row>
   );
 }
-
-const styles = StyleSheet.create({
-  screen: { padding: 24, gap: 12, backgroundColor: '#fff', flexGrow: 1 },
-  heading: { fontSize: 18, fontWeight: '600', marginTop: 12 },
-  input: { borderWidth: 1, borderColor: '#999', borderRadius: 8, padding: 12, fontSize: 18 },
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { borderWidth: 1, borderColor: '#999', borderRadius: 20, paddingVertical: 8, paddingHorizontal: 14 },
-  chipOn: { backgroundColor: '#222', borderColor: '#222' },
-  chipText: { fontSize: 16, color: '#222' },
-  chipTextOn: { color: '#fff' },
-  error: { color: '#b00020', fontSize: 14 },
-  button: { marginTop: 16, backgroundColor: '#222', padding: 16, borderRadius: 12, alignItems: 'center' },
-  buttonOff: { opacity: 0.4 },
-  buttonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
-  delete: { padding: 16, alignItems: 'center' },
-  deleteText: { color: '#b00020', fontSize: 16 },
-});

@@ -1,10 +1,11 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert } from 'react-native';
 import { PROTOCOLS, type ProtocolId } from '../engine/protocols';
 import { clock, parseClock } from '../format';
 import { rescheduleNotifications } from '../notifications';
 import { savePlan } from '../storage/plans';
+import { Button, Chip, Field, Loading, Row, Screen, space, Text, TimeField } from '../ui';
 import { usePlanVersions } from '../usePlanVersions';
 
 // Monday first, as on a French calendar. Values are JS weekdays (0 = Sunday).
@@ -36,7 +37,7 @@ export default function PlanScreen() {
     setDays(latest.plan.days);
   }, [latest]);
 
-  if (!versions) return <ActivityIndicator style={styles.screen} />;
+  if (!versions) return <Loading />;
 
   const preset = PROTOCOLS.find((p) => p.id === protocol)!;
   const eatingWindowMinutes = preset.eatingWindowMinutes ?? Math.round(Number(customHours.replace(',', '.')) * 60);
@@ -64,26 +65,17 @@ export default function PlanScreen() {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.screen}>
-      <Text style={styles.heading}>Protocol</Text>
-      <View style={styles.row}>
+    <Screen scroll>
+      <Text variant="heading">Protocol</Text>
+      <Row>
         {PROTOCOLS.map((p) => (
-          <Pressable
-            key={p.id}
-            onPress={() => setProtocol(p.id)}
-            style={[styles.chip, protocol === p.id && styles.chipOn]}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: protocol === p.id }}
-          >
-            <Text style={[styles.chipText, protocol === p.id && styles.chipTextOn]}>{p.label}</Text>
-          </Pressable>
+          <Chip key={p.id} label={p.label} selected={protocol === p.id} onPress={() => setProtocol(p.id)} role="radio" />
         ))}
-      </View>
+      </Row>
       {protocol === 'custom' && (
         <>
-          <Text style={styles.label}>Durée de l'Eating window (heures)</Text>
-          <TextInput
-            style={styles.input}
+          <Text variant="small">Durée de l'Eating window (heures)</Text>
+          <Field
             value={customHours}
             onChangeText={setCustomHours}
             keyboardType="decimal-pad"
@@ -92,70 +84,43 @@ export default function PlanScreen() {
         </>
       )}
 
-      <Text style={styles.heading}>Début de l'Eating window</Text>
-      <TextInput
-        style={styles.input}
-        value={start}
-        onChangeText={setStart}
-        keyboardType="numbers-and-punctuation"
-        placeholder="19:00"
-        accessibilityLabel="Heure de début de l'Eating window"
-      />
-      <Text style={styles.label}>
+      <Text variant="heading">Début de l'Eating window</Text>
+      <TimeField value={start} onChange={setStart} accessibilityLabel="Heure de début de l'Eating window" />
+      <Text variant="small">
         Fast de {Math.round(((24 * 60 - eatingWindowMinutes) / 60) * 10) / 10} h, Eating window de{' '}
         {Math.round((eatingWindowMinutes / 60) * 10) / 10} h.
       </Text>
 
-      <Text style={styles.heading}>Jours de Fast</Text>
-      <Text style={styles.label}>Un Fast compte pour le jour où il se termine.</Text>
-      <View style={styles.row}>
+      <Text variant="heading">Jours de Fast</Text>
+      <Text variant="small">Un Fast compte pour le jour où il se termine.</Text>
+      <Row>
         {WEEKDAYS.map((w) => (
-          <Pressable
+          <Chip
             key={w.day}
+            label={w.short}
+            selected={days.includes(w.day)}
             onPress={() => toggleDay(w.day)}
-            style={[styles.day, days.includes(w.day) && styles.chipOn]}
-            accessibilityRole="checkbox"
+            role="checkbox"
+            round
             accessibilityLabel={w.name}
-            accessibilityState={{ checked: days.includes(w.day) }}
-          >
-            <Text style={[styles.chipText, days.includes(w.day) && styles.chipTextOn]}>{w.short}</Text>
-          </Pressable>
+          />
         ))}
-      </View>
+      </Row>
 
       {errors.map((e) => (
-        <Text key={e} style={styles.error}>
+        <Text key={e} variant="error">
           {e}
         </Text>
       ))}
-      <Text style={styles.label}>
+      <Text variant="small">
         Le Fast en cours n'est pas modifié : un nouveau Plan s'applique à partir du prochain Fast.
       </Text>
-      <Pressable
+      <Button
+        label={saving ? 'Enregistrement…' : 'Enregistrer'}
         onPress={save}
         disabled={saving || errors.length > 0}
-        style={[styles.button, (saving || errors.length > 0) && styles.buttonOff]}
-        accessibilityRole="button"
-      >
-        <Text style={styles.buttonText}>{saving ? 'Enregistrement…' : 'Enregistrer'}</Text>
-      </Pressable>
-    </ScrollView>
+        style={{ marginTop: space[4] }}
+      />
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  screen: { padding: 24, gap: 12, backgroundColor: '#fff', flexGrow: 1 },
-  heading: { fontSize: 18, fontWeight: '600', marginTop: 12 },
-  label: { fontSize: 14, color: '#555' },
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { borderWidth: 1, borderColor: '#999', borderRadius: 20, paddingVertical: 8, paddingHorizontal: 14 },
-  day: { borderWidth: 1, borderColor: '#999', borderRadius: 20, width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  chipOn: { backgroundColor: '#222', borderColor: '#222' },
-  chipText: { fontSize: 16, color: '#222' },
-  chipTextOn: { color: '#fff' },
-  input: { borderWidth: 1, borderColor: '#999', borderRadius: 8, padding: 12, fontSize: 18 },
-  error: { color: '#b00020', fontSize: 14 },
-  button: { marginTop: 16, backgroundColor: '#222', padding: 16, borderRadius: 12, alignItems: 'center' },
-  buttonOff: { opacity: 0.4 },
-  buttonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
-});
