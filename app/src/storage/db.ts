@@ -17,6 +17,14 @@ const MIGRATIONS = [
     value TEXT NOT NULL,
     updated_at INTEGER NOT NULL
   );`,
+  `CREATE TABLE fast_statuses (
+    id TEXT PRIMARY KEY NOT NULL,
+    fast_start INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    broken_at INTEGER,
+    updated_at INTEGER NOT NULL,
+    deleted INTEGER NOT NULL DEFAULT 0
+  );`,
 ];
 
 let opening: Promise<SQLiteDatabase> | undefined;
