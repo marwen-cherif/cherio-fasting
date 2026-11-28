@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { brokenAtFromClock, declaredFor, statusOf, type DeclaredStatus, type Fast } from './engine/schedule';
+import { EditFastLink } from './EditFastLink';
 import { clock, dayAndClock, parseClock } from './format';
 import { rescheduleNotifications } from './notifications';
 import { clearStatus, declareStatus } from './storage/statuses';
@@ -35,14 +36,16 @@ export function FastStatusCard({ fast, declared, now, onChange }: Props) {
         {mine?.status === 'broken' && ` à ${clock(mine.brokenAt)}`}
       </Text>
 
+      {fast.end <= now && <EditFastLink fast={fast} label="Corriger les heures" />}
+
       {(status === 'broken' || status === 'skipped') && (
-        <Button label="Retirer le statut" onPress={() => run(() => clearStatus(fast.start))} />
+        <Button label="Retirer le statut" onPress={() => run(() => clearStatus(fast.plannedStart))} />
       )}
 
       {(status === 'inProgress' || status === 'completed') && breaking === undefined && (
         <View style={styles.row}>
           <Button label="Je l'ai rompu" onPress={() => setBreaking(clock(now < fast.end ? now : fast.end))} />
-          <Button label="Skipped" onPress={() => run(() => declareStatus({ fastStart: fast.start, status: 'skipped' }))} />
+          <Button label="Skipped" onPress={() => run(() => declareStatus({ fastStart: fast.plannedStart, status: 'skipped' }))} />
         </View>
       )}
 
@@ -65,7 +68,7 @@ export function FastStatusCard({ fast, declared, now, onChange }: Props) {
             <Button
               label="Confirmer"
               disabled={!at}
-              onPress={() => at && run(() => declareStatus({ fastStart: fast.start, status: 'broken', brokenAt: at }))}
+              onPress={() => at && run(() => declareStatus({ fastStart: fast.plannedStart, status: 'broken', brokenAt: at }))}
             />
             <Button label="Retour" onPress={() => setBreaking(undefined)} />
           </View>

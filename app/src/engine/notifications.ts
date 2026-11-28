@@ -1,6 +1,6 @@
 // Notifications computed from the Plan, to be scheduled locally by the app (ADR-0002).
 import { clock } from '../format';
-import { declaredFor, fastsBetween, type DeclaredStatus, type PlanVersion } from './schedule';
+import { declaredFor, fastsBetween, type DeclaredStatus, type FastOverride, type PlanVersion } from './schedule';
 
 export type NotificationKind = 'fastStart' | 'fastEnd' | 'eatingWindowEnding';
 export type NotificationSettings = Record<NotificationKind, boolean>;
@@ -18,9 +18,10 @@ export function notificationsBetween(
   settings: NotificationSettings,
   horizonDays: number,
   declared: DeclaredStatus[] = [],
+  overrides: FastOverride[] = [],
 ): FastNotification[] {
   const to = new Date(now.getTime() + horizonDays * DAY_MS);
-  return fastsBetween(versions, now, to)
+  return fastsBetween(versions, now, to, overrides)
     .filter((fast) => !declaredFor(fast, declared))
     .flatMap((fast, i, fasts): FastNotification[] => {
       const ending = new Date(fast.start.getTime() - EATING_WINDOW_ENDING_MINUTES * MINUTE_MS);

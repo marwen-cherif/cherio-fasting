@@ -2,8 +2,11 @@ import {
   brokenAtFromClock,
   currentState,
   effectiveFromForNewPlan,
+  fastAt,
   fastsBetween,
   latestStartedFast,
+  nearestClock,
+  overrideError,
   statusOf,
   type Plan,
   type PlanVersion,
@@ -122,7 +125,7 @@ describe('currentState', () => {
 
     expect(state.kind).toBe('fasting');
     if (state.kind !== 'fasting') return;
-    expect(state.fast).toEqual({ start: at(2026, 3, 2, 20), end: at(2026, 3, 3, 19) });
+    expect(state.fast).toMatchObject({ start: at(2026, 3, 2, 20), end: at(2026, 3, 3, 19) });
     expect(state.elapsedMs).toBe(12 * 3_600_000);
     expect(state.remainingMs).toBe(11 * 3_600_000);
   });
@@ -155,7 +158,7 @@ describe('currentState', () => {
 });
 
 describe('statusOf', () => {
-  const fast = { start: at(2026, 3, 2, 20), end: at(2026, 3, 3, 19) };
+  const fast = { plannedStart: at(2026, 3, 2, 20), start: at(2026, 3, 2, 20), end: at(2026, 3, 3, 19) };
 
   it('is Completed once the planned end has passed with nothing declared', () => {
     expect(statusOf(fast, [], at(2026, 3, 3, 19))).toBe('completed');
@@ -189,14 +192,14 @@ describe('currentState with declared statuses', () => {
 
 describe('latestStartedFast', () => {
   it('is the Fast in progress, or else the last one that ended', () => {
-    expect(latestStartedFast(omadAlways, at(2026, 3, 3, 10))).toEqual({ start: at(2026, 3, 2, 20), end: at(2026, 3, 3, 19) });
-    expect(latestStartedFast(omadAlways, at(2026, 3, 3, 19, 30))).toEqual({ start: at(2026, 3, 2, 20), end: at(2026, 3, 3, 19) });
+    expect(latestStartedFast(omadAlways, at(2026, 3, 3, 10))).toMatchObject({ start: at(2026, 3, 2, 20), end: at(2026, 3, 3, 19) });
+    expect(latestStartedFast(omadAlways, at(2026, 3, 3, 19, 30))).toMatchObject({ start: at(2026, 3, 2, 20), end: at(2026, 3, 3, 19) });
     expect(latestStartedFast([], at(2026, 3, 3))).toBeUndefined();
   });
 });
 
 describe('brokenAtFromClock', () => {
-  const fast = { start: at(2026, 3, 2, 20), end: at(2026, 3, 3, 19) };
+  const fast = { plannedStart: at(2026, 3, 2, 20), start: at(2026, 3, 2, 20), end: at(2026, 3, 3, 19) };
   const late = at(2026, 3, 4);
 
   it('places the time of day on the right day of the Fast', () => {
@@ -209,5 +212,99 @@ describe('brokenAtFromClock', () => {
     expect(brokenAtFromClock(fast, { hour: 19, minute: 0 }, late)).toEqual(fast.end);
     expect(brokenAtFromClock(fast, { hour: 19, minute: 30 }, late)).toBeUndefined();
     expect(brokenAtFromClock(fast, { hour: 9, minute: 0 }, at(2026, 3, 3, 8))).toBeUndefined();
+  });
+});
+
+describe('fastsBetween with an override', () => {
+  // Restaurant on 3 March: the Fast ends at 21:00 instead of 19:00, the next one starts at 23:00.
+  const override = (plannedStart: Date, start: Date, end: Date) => ({ plannedStart, start, end });
+  const overrides = [
+    override(at(2026, 3, 2, 20), at(2026, 3, 2, 20), at(2026, 3, 3, 21)),
+    override(at(2026, 3, 3, 20), at(2026, 3, 3, 23), at(2026, 3, 4, 19)),
+  ];
+
+  it('moves only the overridden Fasts, and the other days do not change', () => {
+    const fasts = fastsBetween(omadAlways, at(2026, 3, 2), at(2026, 3, 5), overrides);
+
+    expect(span(fasts)).toEqual([
+      [at(2026, 3, 1, 20), at(2026, 3, 2, 19)],
+      [at(2026, 3, 2, 20), at(2026, 3, 3, 21)],
+      [at(2026, 3, 3, 23), at(2026, 3, 4, 19)],
+      [at(2026, 3, 4, 20), at(2026, 3, 5, 19)],
+    ]);
+    expect(fasts[2].plannedStart).toEqual(at(2026, 3, 3, 20));
+  });
+});
+
+describe('overrideError', () => {
+  const fast = { plannedStart: at(2026, 3, 2, 20), start: at(2026, 3, 2, 20), end: at(2026, 3, 3, 19) };
+  const change = (start: Date, end: Date) => ({ ...fast, start, end });
+
+  it('accepts new hours that keep clear of the other Fasts', () => {
+    expect(overrideError(omadAlways, [], change(at(2026, 3, 2, 22), at(2026, 3, 3, 20)))).toBeUndefined();
+  });
+
+  it('refuses an overlap with another Fast, with a clear message', () => {
+    expect(overrideError(omadAlways, [], change(at(2026, 3, 2, 22), at(2026, 3, 3, 21)))).toBe(
+      'Ce Fast chevaucherait celui qui commence mar. 3 mars, 20:00.',
+    );
+    expect(overrideError(omadAlways, [], change(at(2026, 3, 2, 18), at(2026, 3, 3, 17)))).toBe(
+      'Ce Fast chevaucherait celui qui commence dim. 1 mars, 20:00.',
+    );
+  });
+
+  it('checks against the other overrides too', () => {
+    const next = { plannedStart: at(2026, 3, 3, 20), start: at(2026, 3, 3, 23), end: at(2026, 3, 4, 19) };
+    expect(overrideError(omadAlways, [next], change(at(2026, 3, 2, 22), at(2026, 3, 3, 21)))).toBeUndefined();
+  });
+
+  it('refuses an end that is not after the start', () => {
+    expect(overrideError(omadAlways, [], change(at(2026, 3, 3, 8), at(2026, 3, 3, 8)))).toBe(
+      'La fin du Fast doit être après son début.',
+    );
+  });
+});
+
+describe('nearestClock', () => {
+  it('places a time of day on the day closest to the reference', () => {
+    expect(nearestClock(at(2026, 3, 3, 19), { hour: 21, minute: 0 })).toEqual(at(2026, 3, 3, 21));
+    expect(nearestClock(at(2026, 3, 3, 20), { hour: 1, minute: 30 })).toEqual(at(2026, 3, 4, 1, 30));
+    expect(nearestClock(at(2026, 3, 4, 1), { hour: 22, minute: 0 })).toEqual(at(2026, 3, 3, 22));
+  });
+
+  it('keeps the wall-clock time across a DST change', () => {
+    expect(nearestClock(at(2026, 3, 28, 22), { hour: 19, minute: 0 })).toEqual(at(2026, 3, 28, 19));
+    expect(nearestClock(at(2026, 3, 29, 19), { hour: 21, minute: 0 })).toEqual(at(2026, 3, 29, 21));
+  });
+});
+
+describe('overrides and the rest of the engine', () => {
+  const fast = { plannedStart: at(2026, 3, 2, 20), start: at(2026, 3, 2, 20), end: at(2026, 3, 3, 19) };
+  const extended = { ...fast, end: at(2026, 3, 3, 21) };
+  const next = { plannedStart: at(2026, 3, 3, 20), start: at(2026, 3, 3, 23), end: at(2026, 3, 4, 19) };
+
+  it('starts a new Plan after the end of an extended Fast in progress', () => {
+    expect(effectiveFromForNewPlan(omadAlways, sixteenEight, at(2026, 3, 3, 8), [extended, next])).toEqual(
+      at(2026, 3, 3, 21),
+    );
+  });
+
+  it('refuses new hours that would leave the time of a Broken Fast outside it', () => {
+    const broken = { fastStart: fast.plannedStart, status: 'broken' as const, brokenAt: at(2026, 3, 3, 9) };
+    expect(overrideError(omadAlways, [], { ...fast, start: at(2026, 3, 3, 10) }, [broken])).toBe(
+      "L'heure du Broken (09:00) doit rester dans le Fast.",
+    );
+  });
+
+  it('refuses a Fast of 24 hours or more', () => {
+    expect(overrideError(omadAlways, [next], { ...fast, start: at(2026, 3, 2, 19), end: at(2026, 3, 3, 19) })).toBe(
+      'Un Fast dure moins de 24 heures.',
+    );
+  });
+
+  it('finds a Fast by its planned start, with its new hours', () => {
+    expect(fastAt(omadAlways, fast.plannedStart, [extended])).toEqual(extended);
+    expect(fastAt(omadAlways, fast.plannedStart, [])).toEqual(fast);
+    expect(fastAt(omadAlways, at(2026, 3, 2, 21), [])).toBeUndefined();
   });
 });

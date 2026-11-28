@@ -4,6 +4,7 @@ import { randomUUID } from 'expo-crypto';
 import type { ProtocolId } from '../engine/protocols';
 import { effectiveFromForNewPlan, type Plan, type PlanVersion } from '../engine/schedule';
 import { db } from './db';
+import { loadOverrides } from './overrides';
 
 export type StoredPlanVersion = PlanVersion & { protocol: ProtocolId };
 
@@ -32,13 +33,19 @@ export async function loadPlanVersions(): Promise<StoredPlanVersion[]> {
 
 export async function savePlan(protocol: ProtocolId, plan: Plan, now = new Date()): Promise<void> {
   const database = await db();
-  const effectiveFrom = effectiveFromForNewPlan(await loadPlanVersions(), plan, now);
+  const effectiveFrom = effectiveFromForNewPlan(await loadPlanVersions(), plan, now, await loadOverrides());
   await database.withTransactionAsync(async () => {
     // A version that has not taken effect yet is replaced by the new one.
     await database.runAsync(
       'UPDATE plan_versions SET deleted = 1, updated_at = ? WHERE deleted = 0 AND effective_from > ?',
       now.getTime(),
       now.getTime(),
+    );
+    // The new Plan owns the Fasts from effectiveFrom on: their single-day changes no longer apply.
+    await database.runAsync(
+      'UPDATE fast_overrides SET deleted = 1, updated_at = ? WHERE deleted = 0 AND planned_start >= ?',
+      now.getTime(),
+      effectiveFrom.getTime(),
     );
     await database.runAsync(
       `INSERT INTO plan_versions

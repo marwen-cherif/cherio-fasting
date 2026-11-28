@@ -2,9 +2,11 @@ import { Link } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { currentState, latestStartedFast } from '../engine/schedule';
+import { EditFastLink } from '../EditFastLink';
 import { FastStatusCard } from '../FastStatusCard';
 import { dayAndClock, duration } from '../format';
 import { PermissionsWarning } from '../PermissionsWarning';
+import { loadOverrides } from '../storage/overrides';
 import { loadDeclaredStatuses } from '../storage/statuses';
 import { usePlanVersions } from '../usePlanVersions';
 import { useStored } from '../useStored';
@@ -21,11 +23,14 @@ function useNow() {
 export default function Home() {
   const versions = usePlanVersions();
   const [declared, reloadDeclared] = useStored(loadDeclaredStatuses);
+  const [overrides] = useStored(loadOverrides);
   const now = useNow();
-  if (!versions || !declared) return <ActivityIndicator style={styles.container} />;
+  if (!versions || !declared || !overrides) return <ActivityIndicator style={styles.container} />;
 
-  const state = currentState(versions, now, declared);
-  const latest = latestStartedFast(versions, now);
+  const state = currentState(versions, now, declared, overrides);
+  const latest = latestStartedFast(versions, now, overrides);
+  // The state at the end of the Fast in progress gives the Fast after it.
+  const after = state.kind === 'fasting' ? currentState(versions, state.fast.end, declared, overrides) : undefined;
   const pending = versions.find((v) => v.effectiveFrom > now);
 
   return (
@@ -39,6 +44,8 @@ export default function Home() {
           </Text>
           <Text style={styles.sub}>restant · fin {dayAndClock(state.fast.end)}</Text>
           <Text style={styles.sub}>écoulé {duration(state.elapsedMs)}</Text>
+          <EditFastLink fast={state.fast} label="Modifier ce Fast" />
+          {after?.kind === 'eating' && <EditFastLink fast={after.nextFast} label="Modifier le Fast suivant" />}
         </>
       )}
       {state.kind === 'eating' && (
@@ -51,6 +58,7 @@ export default function Home() {
           <Text style={styles.sub}>
             {dayAndClock(state.nextFast.start)} → {dayAndClock(state.nextFast.end)}
           </Text>
+          <EditFastLink fast={state.nextFast} label="Modifier ce Fast" />
         </>
       )}
       {state.kind === 'none' && (
@@ -59,7 +67,7 @@ export default function Home() {
         </Text>
       )}
 
-      {latest && <FastStatusCard key={latest.start.getTime()} fast={latest} declared={declared} now={now} onChange={reloadDeclared} />}
+      {latest && <FastStatusCard key={latest.plannedStart.getTime()} fast={latest} declared={declared} now={now} onChange={reloadDeclared} />}
 
       {pending && <Text style={styles.sub}>Nouveau Plan à partir de {dayAndClock(pending.effectiveFrom)}</Text>}
 
