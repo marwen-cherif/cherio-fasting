@@ -1,12 +1,11 @@
 // Settings section: the next Ramadan period, proposed from Umm al-Qura, that the user confirms or moves by a day.
 import { useEffect, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
-import { dateOf, lastDay, nextRamadan, shiftRamadan, type RamadanPeriod } from './engine/ramadan';
+import { dateOf, lastDay, nextRamadan, shiftRamadan, type RamadanPeriod, type Shift } from './engine/ramadan';
 import { longDay } from './format';
 import { rescheduleNotifications } from './notifications';
 import { confirmRamadanPeriod, loadRamadanPeriods } from './storage/ramadan';
 
-type Shift = -1 | 0 | 1;
 const SHIFTS: { shift: Shift; label: string }[] = [
   { shift: -1, label: 'Un jour plus tôt' },
   { shift: 0, label: 'Date proposée' },
@@ -16,43 +15,50 @@ const LENGTHS = [29, 30] as const;
 
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
 
+/** Remount it (with a new `key`) to read the stored dates again, e.g. after an import. */
 export function RamadanSection() {
-  const [proposal] = useState(() => nextRamadan(new Date()));
-  const [confirmed, setConfirmed] = useState<RamadanPeriod>();
+  const [loaded, setLoaded] = useState<{ proposal?: RamadanPeriod; confirmed?: RamadanPeriod }>();
   const [shift, setShift] = useState<Shift>(0);
-  const [days, setDays] = useState(proposal?.days ?? 30);
+  const [days, setDays] = useState<29 | 30>(30);
 
   useEffect(() => {
-    if (!proposal) return;
     loadRamadanPeriods().then((all) => {
-      const mine = all.find((p) => p.hijriYear === proposal.hijriYear);
-      if (!mine) return;
-      setConfirmed(mine);
-      setShift(Math.max(-1, Math.min(1, daysBetween(proposal.start, mine.start))) as Shift);
-      setDays(mine.days);
+      const proposal = nextRamadan(new Date(), all);
+      const confirmed = all.find((p) => p.hijriYear === proposal?.hijriYear);
+      setLoaded({ proposal, confirmed });
+      if (proposal) setDays(confirmed?.days ?? proposal.days);
+      if (proposal && confirmed) setShift(Math.max(-1, Math.min(1, daysBetween(proposal.start, confirmed.start))) as Shift);
     });
-  }, [proposal]);
+  }, []);
 
+  if (!loaded) return null;
+  const { proposal, confirmed } = loaded;
   if (!proposal) return <Text style={styles.hint}>Aucune date de Ramadan connue pour les années à venir.</Text>;
 
-  const chosen = shiftRamadan(proposal, shift, days);
+  // A shift of one day with the proposed length is always allowed: it moves the end by one day too.
+  const chosen = shiftRamadan(proposal, shift, days) ?? shiftRamadan(proposal, shift, proposal.days)!;
   const unchanged = confirmed?.start === chosen.start && confirmed.days === chosen.days;
+  const pickShift = (s: Shift) => {
+    setShift(s);
+    if (!shiftRamadan(proposal, s, days)) setDays(proposal.days);
+  };
   const confirm = async () => {
     try {
       await confirmRamadanPeriod(chosen);
-      setConfirmed(chosen);
+      setLoaded({ proposal, confirmed: chosen });
       rescheduleNotifications();
     } catch (e) {
       Alert.alert("Les dates n'ont pas pu être enregistrées", String(e));
     }
   };
-  const chip = (on: boolean, label: string, onPress: () => void) => (
+  const chip = (on: boolean, label: string, onPress: () => void, disabled = false) => (
     <Pressable
       key={label}
       onPress={onPress}
-      style={[styles.chip, on && styles.chipOn]}
+      disabled={disabled}
+      style={[styles.chip, on && styles.chipOn, disabled && styles.buttonOff]}
       accessibilityRole="radio"
-      accessibilityState={{ checked: on }}
+      accessibilityState={{ checked: on, disabled }}
     >
       <Text style={[styles.chipText, on && styles.chipTextOn]}>{label}</Text>
     </Pressable>
@@ -62,12 +68,12 @@ export function RamadanSection() {
     <View style={styles.section}>
       <Text style={styles.hint}>
         Ramadan {proposal.hijriYear} proposé d'après le calendrier Umm al-Qura : du {longDay(dateOf(proposal.start))} au{' '}
-        {longDay(dateOf(lastDay(proposal)))} ({proposal.days} jours). Décale d'un jour pour suivre l'annonce officielle.
+        {longDay(dateOf(lastDay(proposal)))} ({proposal.days} jours). Décale le début ou la fin d'un jour pour suivre l'annonce officielle.
       </Text>
       <Text style={styles.label}>Début</Text>
-      <View style={styles.row}>{SHIFTS.map((s) => chip(shift === s.shift, s.label, () => setShift(s.shift)))}</View>
+      <View style={styles.row}>{SHIFTS.map((s) => chip(shift === s.shift, s.label, () => pickShift(s.shift)))}</View>
       <Text style={styles.label}>Durée</Text>
-      <View style={styles.row}>{LENGTHS.map((n) => chip(days === n, `${n} jours`, () => setDays(n)))}</View>
+      <View style={styles.row}>{LENGTHS.map((n) => chip(chosen.days === n, `${n} jours`, () => setDays(n), !shiftRamadan(proposal, shift, n)))}</View>
       <Text style={styles.summary}>
         Du {longDay(dateOf(chosen.start))} au {longDay(dateOf(lastDay(chosen)))}.{' '}
         {confirmed ? (unchanged ? 'Confirmée.' : 'Pas encore enregistrée.') : 'À confirmer.'}

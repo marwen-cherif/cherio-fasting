@@ -16,6 +16,12 @@ describe('nextRamadan', () => {
     expect(nextRamadan(new Date(2025, 2, 30, 0, 0))?.hijriYear).toBe(1447);
   });
 
+  it('keeps proposing a year confirmed to end later than proposed until its confirmed last day', () => {
+    const confirmed = [{ hijriYear: 1446, start: '2025-03-02', days: 29 } as const]; // Ends 30 March.
+    expect(nextRamadan(new Date(2025, 2, 30, 12), confirmed)).toEqual({ hijriYear: 1446, start: '2025-03-01', days: 29 });
+    expect(nextRamadan(new Date(2025, 2, 31, 12), confirmed)?.hijriYear).toBe(1447);
+  });
+
   it('proposes nothing beyond the calendar table', () => {
     expect(nextRamadan(new Date(2100, 0, 1))).toBeUndefined();
   });
@@ -41,11 +47,17 @@ describe('the Umm al-Qura table', () => {
 });
 
 describe('shiftRamadan', () => {
-  const proposal = { hijriYear: 1448, start: '2027-02-08', days: 29 } as const;
+  const proposal = { hijriYear: 1448, start: '2027-02-08', days: 29 } as const; // Last day 8 March.
 
-  it('moves the start by one day and sets the length the user picked', () => {
-    expect(shiftRamadan(proposal, 1, 30)).toEqual({ hijriYear: 1448, start: '2027-02-09', days: 30 });
-    expect(shiftRamadan(proposal, -1, 29)).toEqual({ hijriYear: 1448, start: '2027-02-07', days: 29 });
+  it('moves the start and the end by at most one day each', () => {
+    expect(shiftRamadan(proposal, 1, 29)).toEqual({ hijriYear: 1448, start: '2027-02-09', days: 29 }); // Ends 9 March.
+    expect(shiftRamadan(proposal, 0, 30)).toEqual({ hijriYear: 1448, start: '2027-02-08', days: 30 }); // Ends 9 March.
+    expect(shiftRamadan(proposal, -1, 29)).toEqual({ hijriYear: 1448, start: '2027-02-07', days: 29 }); // Ends 7 March.
+  });
+
+  it('refuses dates whose end moves by two days', () => {
+    expect(shiftRamadan(proposal, 1, 30)).toBeUndefined(); // Would end 10 March.
+    expect(shiftRamadan({ ...proposal, days: 30 }, -1, 29)).toBeUndefined(); // Would end 7 March instead of 9.
   });
 });
 

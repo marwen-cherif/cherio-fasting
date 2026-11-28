@@ -1,8 +1,10 @@
 // Ramadan periods: proposed from the Umm al-Qura calendar, then confirmed by the user. Pure TypeScript.
-import { longDay } from '../format';
+import { longDay, pad } from '../format';
 
 /** A Ramadan period of a Hijri year. `start` is the calendar date of the first day (YYYY-MM-DD). */
 export type RamadanPeriod = { hijriYear: number; start: string; days: 29 | 30 };
+/** How many days the user moves the proposed start. */
+export type Shift = -1 | 0 | 1;
 
 // 1 Ramadan and its length for each Hijri year from FIRST_YEAR, from ICU's Umm al-Qura calendar
 // (Node 24, ICU 78: Intl.DateTimeFormat 'en-u-ca-islamic-umalqura'). Hermes support for that calendar
@@ -30,7 +32,6 @@ const PROPOSALS: RamadanPeriod[] = UMM_AL_QURA.map((entry, i) => {
   return { hijriYear: FIRST_YEAR + i, start, days: Number(days) as 29 | 30 };
 });
 
-const pad = (n: number) => String(n).padStart(2, '0');
 /** The local calendar date of `d` (YYYY-MM-DD). */
 export const dayOf = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 /** `day` plus `n` calendar days. */
@@ -38,18 +39,20 @@ export const addDays = (day: string, n: number) => new Date(Date.parse(day) + n 
 /** The last day of the Ramadan period. */
 export const lastDay = (p: RamadanPeriod) => addDays(p.start, p.days - 1);
 
-/** The Umm al-Qura proposal for the Ramadan in progress on `now`'s local day, or else the next one. */
-export function nextRamadan(now: Date): RamadanPeriod | undefined {
+/**
+ * The Umm al-Qura proposal for the Ramadan in progress on `now`'s local day, or else the next one. A year
+ * already confirmed is in progress until its confirmed last day.
+ */
+export function nextRamadan(now: Date, confirmed: RamadanPeriod[] = []): RamadanPeriod | undefined {
   const today = dayOf(now);
-  return PROPOSALS.find((p) => lastDay(p) >= today);
+  return PROPOSALS.find((p) => lastDay(confirmed.find((c) => c.hijriYear === p.hijriYear) ?? p) >= today);
 }
 
-/** The proposal as the user confirms it: the start moved by at most one day, and 29 or 30 days. */
-export const shiftRamadan = (proposal: RamadanPeriod, shift: -1 | 0 | 1, days: 29 | 30): RamadanPeriod => ({
-  ...proposal,
-  start: addDays(proposal.start, shift),
-  days,
-});
+/** The proposal moved as the user asks, or undefined when its end would move by more than one day. */
+export function shiftRamadan(proposal: RamadanPeriod, shift: Shift, days: 29 | 30): RamadanPeriod | undefined {
+  const endShift = shift + days - proposal.days;
+  return Math.abs(endShift) <= 1 ? { ...proposal, start: addDays(proposal.start, shift), days } : undefined;
+}
 
 /** The confirmed Ramadan period that `now`'s local day falls in. Only confirmed periods count. */
 export function ramadanPeriodOn(confirmed: RamadanPeriod[], now: Date): RamadanPeriod | undefined {
@@ -58,7 +61,7 @@ export function ramadanPeriodOn(confirmed: RamadanPeriod[], now: Date): RamadanP
 }
 
 /** How many days before the proposed start the user is asked to confirm the Ramadan period. */
-export const CONFIRMATION_DAYS_BEFORE = 3;
+const CONFIRMATION_DAYS_BEFORE = 3;
 
 /** Local midnight of a calendar date. */
 export const dateOf = (day: string) => {
@@ -67,8 +70,11 @@ export const dateOf = (day: string) => {
 };
 
 /** The notification asking to confirm the next Ramadan period, until it is confirmed. */
-export function ramadanConfirmationNotifications(confirmed: RamadanPeriod[], now: Date) {
-  const next = nextRamadan(now);
+export function ramadanConfirmationNotifications(
+  confirmed: RamadanPeriod[],
+  now: Date,
+): { at: Date; title: string; body: string }[] {
+  const next = nextRamadan(now, confirmed);
   if (!next || confirmed.some((p) => p.hijriYear === next.hijriYear)) return [];
   const at = dateOf(addDays(next.start, -CONFIRMATION_DAYS_BEFORE));
   at.setHours(10);

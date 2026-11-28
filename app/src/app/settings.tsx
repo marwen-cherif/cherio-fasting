@@ -16,6 +16,7 @@ const KINDS: { kind: NotificationKind; label: string }[] = [
 
 export default function SettingsScreen() {
   const [settings, setSettings] = useState<NotificationSettings>();
+  const [imports, setImports] = useState(0);
   useEffect(() => {
     loadNotificationSettings().then(setSettings);
   }, []);
@@ -48,6 +49,7 @@ export default function SettingsScreen() {
       if ('error' in result) return Alert.alert("Import refusé, rien n'a été modifié", result.error);
       rescheduleNotifications();
       setSettings(await loadNotificationSettings());
+      setImports((n) => n + 1);
       Alert.alert('Import terminé', `${result.written} enregistrement(s) ajouté(s) ou mis à jour.`);
     } catch (e) {
       Alert.alert("L'import a échoué, rien n'a été modifié", String(e));
@@ -72,7 +74,7 @@ export default function SettingsScreen() {
       ))}
 
       <Text variant="heading">Ramadan</Text>
-      <RamadanSection />
+      <RamadanSection key={imports} />
 
       <Text variant="heading">Sauvegarde</Text>
       <Text variant="small">
