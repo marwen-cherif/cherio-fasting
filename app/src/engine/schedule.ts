@@ -14,6 +14,22 @@ export type PlanVersion = { plan: Plan; effectiveFrom: Date };
 
 export type Fast = { start: Date; end: Date };
 
+/** A status the user declared on a Fast, which is identified by its planned start. */
+export type DeclaredStatus = { fastStart: Date } & ({ status: 'broken'; brokenAt: Date } | { status: 'skipped' });
+
+export type FastStatus = 'planned' | 'inProgress' | 'completed' | 'broken' | 'skipped';
+
+export const declaredFor = (fast: Fast, declared: DeclaredStatus[]) =>
+  declared.find((d) => d.fastStart.getTime() === fast.start.getTime());
+
+/** A Fast is Completed at its planned end unless the user declared it Broken or Skipped. */
+export function statusOf(fast: Fast, declared: DeclaredStatus[], now: Date): FastStatus {
+  const status = declaredFor(fast, declared)?.status;
+  if (status) return status;
+  if (fast.end <= now) return 'completed';
+  return fast.start <= now ? 'inProgress' : 'planned';
+}
+
 export type State =
   | { kind: 'fasting'; fast: Fast; elapsedMs: number; remainingMs: number }
   | { kind: 'eating'; nextFast: Fast; untilNextFastMs: number }
@@ -47,9 +63,30 @@ export function fastsBetween(versions: PlanVersion[], from: Date, to: Date): Fas
   });
 }
 
-export function currentState(versions: PlanVersion[], now: Date): State {
+/** The Fast in progress, or else the last one that ended. Broken and Skipped Fasts included. */
+export function latestStartedFast(versions: PlanVersion[], now: Date): Fast | undefined {
+  return fastsBetween(versions, new Date(now.getTime() - 8 * DAY_MS), now)
+    .filter((f) => f.start <= now)
+    .at(-1);
+}
+
+/**
+ * The moment a Fast was Broken, from a time of day. A Fast lasts under 24 hours, so the time falls on
+ * at most one day of it. Undefined unless it is between the planned start and end, and not in the future.
+ */
+export function brokenAtFromClock(fast: Fast, time: { hour: number; minute: number }, now: Date): Date | undefined {
+  const [y, m, d] = [fast.start.getFullYear(), fast.start.getMonth(), fast.start.getDate()];
+  let at = new Date(y, m, d, time.hour, time.minute);
+  if (at < fast.start) at = new Date(y, m, d + 1, time.hour, time.minute);
+  return at <= fast.end && at <= now ? at : undefined;
+}
+
+/** A Broken or Skipped Fast is over, so the state moves on to the next one. */
+export function currentState(versions: PlanVersion[], now: Date, declared: DeclaredStatus[] = []): State {
   // A week and a day covers a Plan with a single weekday.
-  const fast = fastsBetween(versions, now, new Date(now.getTime() + 8 * DAY_MS)).find((f) => f.end > now);
+  const fast = fastsBetween(versions, now, new Date(now.getTime() + 8 * DAY_MS)).find(
+    (f) => f.end > now && !declaredFor(f, declared),
+  );
   if (!fast) return { kind: 'none' };
   if (fast.start <= now) {
     return {

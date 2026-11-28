@@ -1,10 +1,13 @@
 import { Link } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import { currentState } from '../engine/schedule';
+import { currentState, latestStartedFast } from '../engine/schedule';
+import { FastStatusCard } from '../FastStatusCard';
 import { dayAndClock, duration } from '../format';
 import { PermissionsWarning } from '../PermissionsWarning';
+import { loadDeclaredStatuses } from '../storage/statuses';
 import { usePlanVersions } from '../usePlanVersions';
+import { useStored } from '../useStored';
 
 function useNow() {
   const [now, setNow] = useState(() => new Date());
@@ -17,10 +20,12 @@ function useNow() {
 
 export default function Home() {
   const versions = usePlanVersions();
+  const [declared, reloadDeclared] = useStored(loadDeclaredStatuses);
   const now = useNow();
-  if (!versions) return <ActivityIndicator style={styles.container} />;
+  if (!versions || !declared) return <ActivityIndicator style={styles.container} />;
 
-  const state = currentState(versions, now);
+  const state = currentState(versions, now, declared);
+  const latest = latestStartedFast(versions, now);
   const pending = versions.find((v) => v.effectiveFrom > now);
 
   return (
@@ -53,6 +58,8 @@ export default function Home() {
           {versions.length === 0 ? 'Aucun Plan pour le moment.' : 'Aucun Fast prévu : choisis au moins un jour.'}
         </Text>
       )}
+
+      {latest && <FastStatusCard key={latest.start.getTime()} fast={latest} declared={declared} now={now} onChange={reloadDeclared} />}
 
       {pending && <Text style={styles.sub}>Nouveau Plan à partir de {dayAndClock(pending.effectiveFrom)}</Text>}
 

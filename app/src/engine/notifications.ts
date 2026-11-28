@@ -1,6 +1,6 @@
 // Notifications computed from the Plan, to be scheduled locally by the app (ADR-0002).
 import { clock } from '../format';
-import { fastsBetween, type PlanVersion } from './schedule';
+import { declaredFor, fastsBetween, type DeclaredStatus, type PlanVersion } from './schedule';
 
 export type NotificationKind = 'fastStart' | 'fastEnd' | 'eatingWindowEnding';
 export type NotificationSettings = Record<NotificationKind, boolean>;
@@ -11,15 +11,17 @@ const MINUTE_MS = 60_000;
 /** How long before the end of the Eating window the user is warned. */
 export const EATING_WINDOW_ENDING_MINUTES = 30;
 
-/** Every enabled notification after `now` and within `horizonDays`, in chronological order. */
+/** Every enabled notification after `now` and within `horizonDays`, in chronological order. A Broken or Skipped Fast has none. */
 export function notificationsBetween(
   versions: PlanVersion[],
   now: Date,
   settings: NotificationSettings,
   horizonDays: number,
+  declared: DeclaredStatus[] = [],
 ): FastNotification[] {
   const to = new Date(now.getTime() + horizonDays * DAY_MS);
   return fastsBetween(versions, now, to)
+    .filter((fast) => !declaredFor(fast, declared))
     .flatMap((fast, i, fasts): FastNotification[] => {
       const ending = new Date(fast.start.getTime() - EATING_WINDOW_ENDING_MINUTES * MINUTE_MS);
       // A Plan change can leave a shorter Eating window: never warn while the previous Fast is still on.

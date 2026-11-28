@@ -6,6 +6,7 @@ import { AppState, Linking, Platform } from 'react-native';
 import { notificationsBetween } from './engine/notifications';
 import { loadPlanVersions } from './storage/plans';
 import { loadNotificationSettings } from './storage/settings';
+import { loadDeclaredStatuses } from './storage/statuses';
 
 // 3 notifications a day stays well under iOS's limit of 64 scheduled notifications.
 // shortcut: the horizon only moves forward when the app is opened, so notifications stop after
@@ -23,7 +24,11 @@ Notifications.setNotificationHandler({
 });
 
 async function reschedule() {
-  const [versions, settings] = await Promise.all([loadPlanVersions(), loadNotificationSettings()]);
+  const [versions, settings, declared] = await Promise.all([
+    loadPlanVersions(),
+    loadNotificationSettings(),
+    loadDeclaredStatuses(),
+  ]);
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
       name: 'Fasts',
@@ -31,7 +36,7 @@ async function reschedule() {
     });
   }
   await Notifications.cancelAllScheduledNotificationsAsync();
-  for (const n of notificationsBetween(versions, new Date(), settings, HORIZON_DAYS)) {
+  for (const n of notificationsBetween(versions, new Date(), settings, HORIZON_DAYS, declared)) {
     await Notifications.scheduleNotificationAsync({
       content: { title: n.title, body: n.body },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: n.at, channelId: CHANNEL_ID },

@@ -1,7 +1,10 @@
 import {
+  brokenAtFromClock,
   currentState,
   effectiveFromForNewPlan,
   fastsBetween,
+  latestStartedFast,
+  statusOf,
   type Plan,
   type PlanVersion,
 } from './schedule';
@@ -148,5 +151,63 @@ describe('currentState', () => {
   it('has no Fast when there is no Plan or no day selected', () => {
     expect(currentState([], at(2026, 3, 3)).kind).toBe('none');
     expect(currentState([since({ ...omad, days: [] }, at(2000, 1, 1))], at(2026, 3, 3)).kind).toBe('none');
+  });
+});
+
+describe('statusOf', () => {
+  const fast = { start: at(2026, 3, 2, 20), end: at(2026, 3, 3, 19) };
+
+  it('is Completed once the planned end has passed with nothing declared', () => {
+    expect(statusOf(fast, [], at(2026, 3, 3, 19))).toBe('completed');
+    expect(statusOf(fast, [], at(2026, 3, 3, 18))).toBe('inProgress');
+    expect(statusOf(fast, [], at(2026, 3, 2, 19))).toBe('planned');
+  });
+
+  it('is the declared status when there is one', () => {
+    const broken = { fastStart: fast.start, status: 'broken' as const, brokenAt: at(2026, 3, 3, 9) };
+    const skipped = { fastStart: fast.start, status: 'skipped' as const };
+
+    expect(statusOf(fast, [broken], at(2026, 3, 3, 10))).toBe('broken');
+    expect(statusOf(fast, [skipped], at(2026, 3, 4))).toBe('skipped');
+    expect(statusOf(fast, [{ ...skipped, fastStart: at(2026, 3, 1, 20) }], at(2026, 3, 4))).toBe('completed');
+  });
+});
+
+describe('currentState with declared statuses', () => {
+  const now = at(2026, 3, 3, 10);
+  const broken = { fastStart: at(2026, 3, 2, 20), status: 'broken' as const, brokenAt: at(2026, 3, 3, 9) };
+
+  it('is eating until the next Fast once the Fast in progress is Broken or Skipped', () => {
+    expect(currentState(omadAlways, now, [broken])).toMatchObject({ kind: 'eating', nextFast: { start: at(2026, 3, 3, 20) } });
+    expect(currentState(omadAlways, now, [{ fastStart: broken.fastStart, status: 'skipped' }]).kind).toBe('eating');
+  });
+
+  it('is fasting again once the status is withdrawn', () => {
+    expect(currentState(omadAlways, now, []).kind).toBe('fasting');
+  });
+});
+
+describe('latestStartedFast', () => {
+  it('is the Fast in progress, or else the last one that ended', () => {
+    expect(latestStartedFast(omadAlways, at(2026, 3, 3, 10))).toEqual({ start: at(2026, 3, 2, 20), end: at(2026, 3, 3, 19) });
+    expect(latestStartedFast(omadAlways, at(2026, 3, 3, 19, 30))).toEqual({ start: at(2026, 3, 2, 20), end: at(2026, 3, 3, 19) });
+    expect(latestStartedFast([], at(2026, 3, 3))).toBeUndefined();
+  });
+});
+
+describe('brokenAtFromClock', () => {
+  const fast = { start: at(2026, 3, 2, 20), end: at(2026, 3, 3, 19) };
+  const late = at(2026, 3, 4);
+
+  it('places the time of day on the right day of the Fast', () => {
+    expect(brokenAtFromClock(fast, { hour: 22, minute: 15 }, late)).toEqual(at(2026, 3, 2, 22, 15));
+    expect(brokenAtFromClock(fast, { hour: 9, minute: 0 }, late)).toEqual(at(2026, 3, 3, 9));
+  });
+
+  it('only accepts a time between the planned start and end of the Fast, and not in the future', () => {
+    expect(brokenAtFromClock(fast, { hour: 20, minute: 0 }, late)).toEqual(fast.start);
+    expect(brokenAtFromClock(fast, { hour: 19, minute: 0 }, late)).toEqual(fast.end);
+    expect(brokenAtFromClock(fast, { hour: 19, minute: 30 }, late)).toBeUndefined();
+    expect(brokenAtFromClock(fast, { hour: 9, minute: 0 }, at(2026, 3, 3, 8))).toBeUndefined();
   });
 });

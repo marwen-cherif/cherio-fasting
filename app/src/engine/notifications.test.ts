@@ -64,4 +64,14 @@ describe('notificationsBetween', () => {
       ['fastStart', at(2026, 3, 3, 19, 10)],
     ]);
   });
+
+  it('drops the notifications of a Fast declared Broken or Skipped', () => {
+    const broken = { fastStart: at(2026, 3, 2, 20), status: 'broken' as const, brokenAt: at(2026, 3, 3, 9) };
+    const list = notificationsBetween(omadAlways, at(2026, 3, 3, 10), ALL, 1, [broken]);
+
+    expect(brief(list)).toEqual([
+      ['eatingWindowEnding', at(2026, 3, 3, 19, 30)],
+      ['fastStart', at(2026, 3, 3, 20)],
+    ]);
+  });
 });
