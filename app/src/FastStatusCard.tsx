@@ -6,12 +6,12 @@ import { clock, dayAndClock, parseClock } from './format';
 import { rescheduleNotifications } from './notifications';
 import { clearStatus, declareStatus } from './storage/statuses';
 
-type Props = { fast: Fast; declared: DeclaredStatus[]; now: Date; onChange: () => void };
+type Props = { fast: Fast; declared: DeclaredStatus[]; now: Date; onChange: () => void; linkToDetail?: boolean };
 
-const LABELS = { planned: 'Prévu', inProgress: 'En cours', completed: 'Completed', broken: 'Broken', skipped: 'Skipped' };
+export const STATUS_LABELS = { planned: 'Prévu', inProgress: 'En cours', completed: 'Completed', broken: 'Broken', skipped: 'Skipped' };
 
 /** Status of a Fast, with the actions to declare it Broken or Skipped, or to withdraw that. */
-export function FastStatusCard({ fast, declared, now, onChange }: Props) {
+export function FastStatusCard({ fast, declared, now, onChange, linkToDetail = true }: Props) {
   const [breaking, setBreaking] = useState<string>();
   const status = statusOf(fast, declared, now);
   const mine = declaredFor(fast, declared);
@@ -32,11 +32,11 @@ export function FastStatusCard({ fast, declared, now, onChange }: Props) {
   return (
     <View style={styles.card}>
       <Text style={styles.title}>
-        Fast du {dayAndClock(fast.start)} : {LABELS[status]}
+        Fast du {dayAndClock(fast.start)} : {STATUS_LABELS[status]}
         {mine?.status === 'broken' && ` à ${clock(mine.brokenAt)}`}
       </Text>
 
-      {fast.end <= now && <EditFastLink fast={fast} label="Corriger les heures" />}
+      {linkToDetail && fast.end <= now && <EditFastLink fast={fast} label="Détail et heures" />}
 
       {(status === 'broken' || status === 'skipped') && (
         <Button label="Retirer le statut" onPress={() => run(() => clearStatus(fast.plannedStart))} />

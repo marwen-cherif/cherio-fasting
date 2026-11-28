@@ -2,23 +2,26 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput } from 'react-native';
 import { fastAt, nearestClock, overrideError } from '../../engine/schedule';
+import { FastStatusCard } from '../../FastStatusCard';
 import { clock, dayAndClock, parseClock } from '../../format';
 import { rescheduleNotifications } from '../../notifications';
 import { loadOverrides, saveOverride } from '../../storage/overrides';
 import { loadDeclaredStatuses } from '../../storage/statuses';
 import { usePlanVersions } from '../../usePlanVersions';
+import { useNow } from '../../useNow';
 import { useStored } from '../../useStored';
 
-/** Changes the hours of one Fast (upcoming, in progress or past) without changing the Plan. */
+/** Detail of one Fast: planned and real hours, status. Changing its hours never changes the Plan. */
 export default function FastScreen() {
   const plannedStart = new Date(Number(useLocalSearchParams<{ plannedStart: string }>().plannedStart));
   const versions = usePlanVersions();
   const [overrides] = useStored(loadOverrides);
-  const [declared] = useStored(loadDeclaredStatuses);
+  const [declared, reloadDeclared] = useStored(loadDeclaredStatuses);
   // Undefined until edited: the inputs then show the current hours of the Fast.
   const [startText, setStart] = useState<string>();
   const [endText, setEnd] = useState<string>();
   const [saving, setSaving] = useState(false);
+  const now = useNow();
 
   const planned = versions && fastAt(versions, plannedStart);
   const fast = versions && overrides && fastAt(versions, plannedStart, overrides);
@@ -48,15 +51,18 @@ export default function FastScreen() {
 
   return (
     <ScrollView contentContainerStyle={styles.screen}>
+      <FastStatusCard fast={fast} declared={declared} now={now} onChange={reloadDeclared} linkToDetail={false} />
+
+      <Text style={styles.heading}>Heures prévues</Text>
       <Text style={styles.label}>
-        Prévu par le Plan : {dayAndClock(planned.start)} → {dayAndClock(planned.end)}. Le Plan ne change pas.
+        {dayAndClock(planned.start)} → {dayAndClock(planned.end)}, par le Plan, qui ne change pas.
       </Text>
 
-      <Text style={styles.heading}>Début</Text>
+      <Text style={styles.heading}>Heures réelles : début</Text>
       <TextInput style={styles.input} value={start} onChangeText={setStart} keyboardType="numbers-and-punctuation" accessibilityLabel="Heure de début du Fast" />
       {changed && <Text style={styles.label}>{dayAndClock(changed.start)}</Text>}
 
-      <Text style={styles.heading}>Fin</Text>
+      <Text style={styles.heading}>Heures réelles : fin</Text>
       <TextInput style={styles.input} value={end} onChangeText={setEnd} keyboardType="numbers-and-punctuation" accessibilityLabel="Heure de fin du Fast" />
       {changed && <Text style={styles.label}>{dayAndClock(changed.end)}</Text>}
 

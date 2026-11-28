@@ -1,10 +1,12 @@
 import {
   brokenAtFromClock,
   currentState,
+  currentStreak,
   effectiveFromForNewPlan,
   fastAt,
   fastsBetween,
   latestStartedFast,
+  monthDays,
   nearestClock,
   overrideError,
   statusOf,
@@ -306,5 +308,99 @@ describe('overrides and the rest of the engine', () => {
     expect(fastAt(omadAlways, fast.plannedStart, [extended])).toEqual(extended);
     expect(fastAt(omadAlways, fast.plannedStart, [])).toEqual(fast);
     expect(fastAt(omadAlways, at(2026, 3, 2, 21), [])).toBeUndefined();
+  });
+});
+
+describe('currentStreak', () => {
+  const omadSince = [since(omad, at(2026, 3, 1, 20))]; // first Fast ends 2 March 19:00
+  const broken = (d: number) => ({ fastStart: at(2026, 3, d - 1, 20), status: 'broken' as const, brokenAt: at(2026, 3, d, 9) });
+
+  it('counts the Completed Fasts in a row, not the one in progress', () => {
+    expect(currentStreak(omadSince, at(2026, 3, 5, 10), [])).toBe(3);
+    expect(currentStreak(omadSince, at(2026, 3, 5, 19), [])).toBe(4);
+  });
+
+  it('is broken by a Broken or Skipped Fast', () => {
+    expect(currentStreak(omadSince, at(2026, 3, 5, 10), [broken(3)])).toBe(1);
+    expect(currentStreak(omadSince, at(2026, 3, 5, 10), [{ fastStart: at(2026, 3, 3, 20), status: 'skipped' }])).toBe(0);
+    expect(currentStreak(omadSince, at(2026, 3, 5, 10), [broken(5)])).toBe(0);
+  });
+
+  it('is not broken by a day without a planned Fast', () => {
+    // 2026-03-02 is a Monday. Fasts on Monday, Wednesday and Friday only.
+    const mwf = [since({ ...omad, days: [1, 3, 5] }, at(2026, 3, 1, 20))];
+    expect(currentStreak(mwf, at(2026, 3, 8), [])).toBe(3);
+  });
+});
+
+describe('monthDays', () => {
+  const omadSince = [since(omad, at(2026, 2, 27, 20))]; // first Fast ends 28 February 19:00
+
+  it('gives each day of the month its Fast, the one that ends that day, with its status', () => {
+    const skipped = { fastStart: at(2026, 3, 1, 20), status: 'skipped' as const };
+    const days = monthDays(omadSince, 2026, 2, at(2026, 3, 3, 10), [skipped]); // March: month 2
+
+    expect(days).toHaveLength(31);
+    expect(days[0]).toMatchObject({ day: 1, status: 'completed', fast: { end: at(2026, 3, 1, 19) } });
+    expect(days[1]).toMatchObject({ day: 2, status: 'skipped' });
+    expect(days[2]).toMatchObject({ day: 3, status: 'inProgress' });
+    expect(days[3]).toMatchObject({ day: 4, status: 'planned' });
+  });
+
+  it('has no Fast on the days before the Plan or without a planned Fast', () => {
+    const days = monthDays(omadSince, 2026, 1, at(2026, 3, 3), []); // February
+
+    expect(days).toHaveLength(28);
+    expect(days[26]).toEqual({ day: 27 });
+    expect(days[27]).toMatchObject({ day: 28, status: 'completed' });
+  });
+});
+
+describe('history over several years (generated data)', () => {
+  // 5 years: a new Plan every 2 months, a Broken Fast every 9 days, a changed Fast every 11 days.
+  const start = at(2021, 1, 1, 20);
+  const versions = Array.from({ length: 30 }, (_, i) =>
+    since(i % 2 ? omad : sixteenEight, new Date(2021, i * 2, 1)),
+  );
+  const fasts = fastsBetween(versions, start, at(2026, 1, 1));
+  const declared = fasts
+    .filter((_, i) => i % 9 === 0)
+    .map((f) => ({ fastStart: f.plannedStart, status: 'broken' as const, brokenAt: f.start }));
+  const overrides = fasts.filter((_, i) => i % 11 === 0).map((f) => ({ ...f, start: new Date(f.start.getTime() + 3_600_000) }));
+  const now = at(2026, 1, 1);
+
+  it('computes every month and the streak quickly', () => {
+    const t0 = performance.now();
+    for (let m = 0; m < 60; m++) monthDays(versions, 2021 + Math.floor(m / 12), m % 12, now, declared, overrides);
+    currentStreak(versions, now, [], overrides); // the worst case: a streak over the whole history
+    const ms = performance.now() - t0;
+
+    expect(fasts.length).toBeGreaterThan(1800);
+    expect(currentStreak(versions, now, [], overrides)).toBe(fasts.filter((f) => f.end <= now).length);
+    expect(ms).toBeLessThan(300);
+  });
+});
+
+describe('history edge cases', () => {
+  it('shows a Fast that ends at midnight on the 1st of the month', () => {
+    const midnight: Plan = { eatingWindowStart: { hour: 0, minute: 0 }, eatingWindowMinutes: 240, days: EVERY_DAY };
+    const days = monthDays([since(midnight, at(2026, 2, 1))], 2026, 2, at(2026, 4, 1), []);
+
+    expect(days[0]).toMatchObject({ day: 1, fast: { end: at(2026, 3, 1) } });
+  });
+
+  it('keeps a Fast on the day of its planned end when new hours move it past midnight', () => {
+    const late = { plannedStart: at(2026, 3, 2, 20), start: at(2026, 3, 2, 20), end: at(2026, 3, 4, 1) };
+    const next = { plannedStart: at(2026, 3, 3, 20), start: at(2026, 3, 4, 2), end: at(2026, 3, 4, 19) };
+    const days = monthDays(omadAlways, 2026, 2, at(2026, 4, 1), [], [late, next]);
+
+    expect(days[2]).toMatchObject({ day: 3, fast: late });
+    expect(days[3]).toMatchObject({ day: 4, fast: next });
+  });
+
+  it('counts the very first Fast of the streak whatever the time', () => {
+    // Exactly 30 days after the start of the Plan, with no DST change in between. Fasts end 2 … 31 January.
+    const omadSince = [since(omad, at(2026, 1, 1, 20))];
+    expect(currentStreak(omadSince, at(2026, 1, 31, 20), [])).toBe(30);
   });
 });

@@ -1,7 +1,7 @@
 import { Link } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useMemo } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import { currentState, latestStartedFast } from '../engine/schedule';
+import { currentState, currentStreak, latestStartedFast } from '../engine/schedule';
 import { EditFastLink } from '../EditFastLink';
 import { FastStatusCard } from '../FastStatusCard';
 import { dayAndClock, duration } from '../format';
@@ -9,22 +9,20 @@ import { PermissionsWarning } from '../PermissionsWarning';
 import { loadOverrides } from '../storage/overrides';
 import { loadDeclaredStatuses } from '../storage/statuses';
 import { usePlanVersions } from '../usePlanVersions';
+import { useNow } from '../useNow';
 import { useStored } from '../useStored';
-
-function useNow() {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(id);
-  }, []);
-  return now;
-}
 
 export default function Home() {
   const versions = usePlanVersions();
   const [declared, reloadDeclared] = useStored(loadDeclaredStatuses);
   const [overrides] = useStored(loadOverrides);
   const now = useNow();
+  // The streak walks back through the history: once a minute is enough, not every tick.
+  const minute = Math.floor(now.getTime() / 60_000);
+  const streak = useMemo(
+    () => versions && declared && overrides && currentStreak(versions, new Date(minute * 60_000), declared, overrides),
+    [versions, declared, overrides, minute],
+  );
   if (!versions || !declared || !overrides) return <ActivityIndicator style={styles.container} />;
 
   const state = currentState(versions, now, declared, overrides);
@@ -67,6 +65,12 @@ export default function Home() {
         </Text>
       )}
 
+      {versions.length > 0 && streak !== undefined && (
+        <Text style={styles.sub}>
+          Série : {streak} Fast{streak > 1 ? 's' : ''} Completed d'affilée
+        </Text>
+      )}
+
       {latest && <FastStatusCard key={latest.plannedStart.getTime()} fast={latest} declared={declared} now={now} onChange={reloadDeclared} />}
 
       {pending && <Text style={styles.sub}>Nouveau Plan à partir de {dayAndClock(pending.effectiveFrom)}</Text>}
@@ -75,6 +79,9 @@ export default function Home() {
         <Pressable style={styles.button} accessibilityRole="button">
           <Text style={styles.buttonText}>{versions.length === 0 ? 'Configurer mon Plan' : 'Modifier mon Plan'}</Text>
         </Pressable>
+      </Link>
+      <Link href="/history" style={styles.link}>
+        Historique
       </Link>
       <Link href="/settings" style={styles.link}>
         Réglages

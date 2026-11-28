@@ -113,6 +113,60 @@ export function overrideError(
   return overlap && `Ce Fast chevaucherait celui qui commence ${dayAndClock(overlap.start)}.`;
 }
 
+export type CalendarDay = { day: number; fast?: Fast; status?: FastStatus };
+
+/**
+ * Every day of a month (`month` 0 = January), with the Fast that ends that day and its status. A Fast stays
+ * on the day of its planned end when new hours move it past midnight, so a day never has two Fasts.
+ */
+export function monthDays(
+  versions: PlanVersion[],
+  year: number,
+  month: number,
+  now: Date,
+  declared: DeclaredStatus[],
+  overrides: FastOverride[] = [],
+): CalendarDay[] {
+  const [first, next] = [new Date(year, month, 1), new Date(year, month + 1, 1)];
+  const changed = new Map(overrides.map((o) => [o.plannedStart.getTime(), o]));
+  const byDay = new Map(
+    fastsBetween(versions, new Date(first.getTime() - DAY_MS), next)
+      .filter((planned) => planned.end >= first && planned.end < next)
+      .map((planned) => [planned.end.getDate(), changed.get(planned.plannedStart.getTime()) ?? planned]),
+  );
+  const count = new Date(year, month + 1, 0).getDate();
+  return Array.from({ length: count }, (_, i) => {
+    const fast = byDay.get(i + 1);
+    return fast ? { day: i + 1, fast, status: statusOf(fast, declared, now) } : { day: i + 1 };
+  });
+}
+
+/**
+ * The number of Completed Fasts in a row, back from now. A Broken or Skipped Fast ends the streak; a day
+ * without a planned Fast does not. The Fast in progress does not count yet, unless it is Broken or Skipped.
+ */
+export function currentStreak(
+  versions: PlanVersion[],
+  now: Date,
+  declared: DeclaredStatus[],
+  overrides: FastOverride[] = [],
+): number {
+  const first = versions[0]?.effectiveFrom;
+  const byStart = new Map(declared.map((d) => [d.fastStart.getTime(), d]));
+  let streak = 0;
+  // Walks back a month at a time and stops at the first break, so a short streak costs little.
+  // Goes a day before the first Plan: new hours can move its first Fast a little earlier.
+  for (let to = now; first && to.getTime() > first.getTime() - DAY_MS; to = new Date(to.getTime() - 30 * DAY_MS)) {
+    const from = new Date(to.getTime() - 30 * DAY_MS);
+    const fasts = fastsBetween(versions, from, to, overrides).filter((f) => f.start > from && f.start <= to);
+    for (const fast of fasts.reverse()) {
+      if (byStart.has(fast.plannedStart.getTime())) return streak;
+      if (fast.end <= now) streak++;
+    }
+  }
+  return streak;
+}
+
 /** The Fast in progress, or else the last one that ended. Broken and Skipped Fasts included. */
 export function latestStartedFast(versions: PlanVersion[], now: Date, overrides: FastOverride[] = []): Fast | undefined {
   return fastsBetween(versions, new Date(now.getTime() - 8 * DAY_MS), now, overrides)

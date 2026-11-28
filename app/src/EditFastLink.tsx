@@ -2,10 +2,14 @@ import { Link } from 'expo-router';
 import { StyleSheet } from 'react-native';
 import type { Fast } from './engine/schedule';
 
-/** Opens the screen that changes the hours of one Fast. */
+/** The detail screen of one Fast. */
+export const fastHref = (fast: Fast) =>
+  ({ pathname: '/fast/[plannedStart]', params: { plannedStart: String(fast.plannedStart.getTime()) } }) as const;
+
+/** Opens the detail of one Fast, where its status and hours can be changed. */
 export function EditFastLink({ fast, label }: { fast: Fast; label: string }) {
   return (
-    <Link href={{ pathname: '/fast/[plannedStart]', params: { plannedStart: String(fast.plannedStart.getTime()) } }} style={styles.link}>
+    <Link href={fastHref(fast)} style={styles.link}>
       {label}
     </Link>
   );

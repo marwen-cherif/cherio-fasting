@@ -18,7 +18,8 @@ export default function RootLayout() {
         <Stack.Screen name="index" options={{ title: 'Cherio Fasting' }} />
         <Stack.Screen name="plan" options={{ title: 'Mon Plan' }} />
         <Stack.Screen name="settings" options={{ title: 'Réglages' }} />
-        <Stack.Screen name="fast/[plannedStart]" options={{ title: 'Heures du Fast' }} />
+        <Stack.Screen name="fast/[plannedStart]" options={{ title: 'Fast' }} />
+        <Stack.Screen name="history" options={{ title: 'Historique' }} />
       </Stack>
       <StatusBar style="auto" />
     </>
