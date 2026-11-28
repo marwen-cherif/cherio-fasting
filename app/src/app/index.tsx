@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { currentState } from '../engine/schedule';
 import { dayAndClock, duration } from '../format';
+import { PermissionsWarning } from '../PermissionsWarning';
 import { usePlanVersions } from '../usePlanVersions';
 
 function useNow() {
@@ -24,6 +25,7 @@ export default function Home() {
 
   return (
     <View style={styles.container}>
+      <PermissionsWarning />
       {state.kind === 'fasting' && (
         <>
           <Text style={styles.label}>Fast en cours</Text>
@@ -59,6 +61,9 @@ export default function Home() {
           <Text style={styles.buttonText}>{versions.length === 0 ? 'Configurer mon Plan' : 'Modifier mon Plan'}</Text>
         </Pressable>
       </Link>
+      <Link href="/settings" style={styles.link}>
+        Réglages
+      </Link>
     </View>
   );
 }
@@ -70,4 +75,5 @@ const styles = StyleSheet.create({
   sub: { fontSize: 16, color: '#555', textAlign: 'center' },
   button: { marginTop: 32, backgroundColor: '#222', paddingVertical: 14, paddingHorizontal: 24, borderRadius: 12 },
   buttonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
+  link: { marginTop: 8, fontSize: 16, color: '#222', textDecorationLine: 'underline' },
 });
