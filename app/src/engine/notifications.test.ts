@@ -74,4 +74,19 @@ describe('notificationsBetween', () => {
       ['fastStart', at(2026, 3, 3, 20)],
     ]);
   });
+
+  it('follows the new hours of overridden Fasts', () => {
+    // Restaurant on 3 March: the Fast ends at 21:00, the next one starts at 23:00.
+    const overrides = [
+      { plannedStart: at(2026, 3, 2, 20), start: at(2026, 3, 2, 20), end: at(2026, 3, 3, 21) },
+      { plannedStart: at(2026, 3, 3, 20), start: at(2026, 3, 3, 23), end: at(2026, 3, 4, 19) },
+    ];
+    const list = notificationsBetween(omadAlways, at(2026, 3, 3, 10), ALL, 1, [], overrides);
+
+    expect(brief(list)).toEqual([
+      ['fastEnd', at(2026, 3, 3, 21)],
+      ['eatingWindowEnding', at(2026, 3, 3, 22, 30)],
+      ['fastStart', at(2026, 3, 3, 23)],
+    ]);
+  });
 });

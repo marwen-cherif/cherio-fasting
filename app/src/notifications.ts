@@ -6,6 +6,7 @@ import { AppState, Linking, Platform } from 'react-native';
 import { notificationsBetween } from './engine/notifications';
 import { loadPlanVersions } from './storage/plans';
 import { loadNotificationSettings } from './storage/settings';
+import { loadOverrides } from './storage/overrides';
 import { loadDeclaredStatuses } from './storage/statuses';
 
 // 3 notifications a day stays well under iOS's limit of 64 scheduled notifications.
@@ -24,10 +25,11 @@ Notifications.setNotificationHandler({
 });
 
 async function reschedule() {
-  const [versions, settings, declared] = await Promise.all([
+  const [versions, settings, declared, overrides] = await Promise.all([
     loadPlanVersions(),
     loadNotificationSettings(),
     loadDeclaredStatuses(),
+    loadOverrides(),
   ]);
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
@@ -36,7 +38,7 @@ async function reschedule() {
     });
   }
   await Notifications.cancelAllScheduledNotificationsAsync();
-  for (const n of notificationsBetween(versions, new Date(), settings, HORIZON_DAYS, declared)) {
+  for (const n of notificationsBetween(versions, new Date(), settings, HORIZON_DAYS, declared, overrides)) {
     await Notifications.scheduleNotificationAsync({
       content: { title: n.title, body: n.body },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: n.at, channelId: CHANNEL_ID },

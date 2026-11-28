@@ -25,6 +25,14 @@ const MIGRATIONS = [
     updated_at INTEGER NOT NULL,
     deleted INTEGER NOT NULL DEFAULT 0
   );`,
+  `CREATE TABLE fast_overrides (
+    id TEXT PRIMARY KEY NOT NULL,
+    planned_start INTEGER NOT NULL,
+    start_at INTEGER NOT NULL,
+    end_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted INTEGER NOT NULL DEFAULT 0
+  );`,
 ];
 
 let opening: Promise<SQLiteDatabase> | undefined;

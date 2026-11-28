@@ -1,5 +1,6 @@
 // Scheduling engine: pure TypeScript, no Expo, React or storage. See GLOSSARY.md for the terms.
 // Times are local wall-clock times, so a Fast keeps its hours across DST changes.
+import { clock, dayAndClock } from '../format';
 
 export type Plan = {
   /** Local time at which the Eating window opens. */
@@ -12,7 +13,11 @@ export type Plan = {
 /** A Plan owns every Fast that starts at or after `effectiveFrom`, until the next version takes over. */
 export type PlanVersion = { plan: Plan; effectiveFrom: Date };
 
-export type Fast = { start: Date; end: Date };
+/** `plannedStart` identifies a Fast, even after its hours were changed. */
+export type Fast = { plannedStart: Date; start: Date; end: Date };
+
+/** New hours for one Fast, without changing the Plan. */
+export type FastOverride = Fast;
 
 /** A status the user declared on a Fast, which is identified by its planned start. */
 export type DeclaredStatus = { fastStart: Date } & ({ status: 'broken'; brokenAt: Date } | { status: 'skipped' });
@@ -20,7 +25,7 @@ export type DeclaredStatus = { fastStart: Date } & ({ status: 'broken'; brokenAt
 export type FastStatus = 'planned' | 'inProgress' | 'completed' | 'broken' | 'skipped';
 
 export const declaredFor = (fast: Fast, declared: DeclaredStatus[]) =>
-  declared.find((d) => d.fastStart.getTime() === fast.start.getTime());
+  declared.find((d) => d.fastStart.getTime() === fast.plannedStart.getTime());
 
 /** A Fast is Completed at its planned end unless the user declared it Broken or Skipped. */
 export function statusOf(fast: Fast, declared: DeclaredStatus[], now: Date): FastStatus {
@@ -45,27 +50,72 @@ function planFasts(plan: Plan, from: Date, to: Date): Fast[] {
   const first = new Date(from.getTime() - DAY_MS);
   for (let i = 0; ; i++) {
     const [y, m, d] = [first.getFullYear(), first.getMonth(), first.getDate() + i];
-    const fast = {
-      start: new Date(y, m, d - 1, hour, minute + plan.eatingWindowMinutes),
-      end: new Date(y, m, d, hour, minute),
-    };
+    const start = new Date(y, m, d - 1, hour, minute + plan.eatingWindowMinutes);
+    const fast = { plannedStart: start, start, end: new Date(y, m, d, hour, minute) };
     if (fast.start > to) break;
     if (fast.end > from && plan.days.includes(fast.end.getDay())) fasts.push(fast);
   }
   return fasts;
 }
 
-/** Every Fast that overlaps [from, to], in chronological order. `versions` is sorted by effectiveFrom. */
-export function fastsBetween(versions: PlanVersion[], from: Date, to: Date): Fast[] {
-  return versions.flatMap(({ plan, effectiveFrom }, i) => {
-    const until = versions[i + 1]?.effectiveFrom;
-    return planFasts(plan, from, to).filter((f) => f.start >= effectiveFrom && (!until || f.start < until));
-  });
+/**
+ * Every Fast that overlaps [from, to], in chronological order. `versions` is sorted by effectiveFrom.
+ * An override changes the hours of one Fast; the Plan still owns it by its planned start.
+ */
+export function fastsBetween(versions: PlanVersion[], from: Date, to: Date, overrides: FastOverride[] = []): Fast[] {
+  // A day of margin finds the Fasts an override moved into [from, to] (overrides move a Fast by under a day).
+  const [wideFrom, wideTo] = [new Date(from.getTime() - DAY_MS), new Date(to.getTime() + DAY_MS)];
+  return versions
+    .flatMap(({ plan, effectiveFrom }, i) => {
+      const until = versions[i + 1]?.effectiveFrom;
+      return planFasts(plan, wideFrom, wideTo).filter(
+        (f) => f.plannedStart >= effectiveFrom && (!until || f.plannedStart < until),
+      );
+    })
+    .map((f) => overrides.find((o) => sameFast(o, f)) ?? f)
+    .filter((f) => f.end > from && f.start <= to);
+}
+
+/** A time of day placed on the day that brings it closest to `reference` (so within 12 hours of it). */
+export function nearestClock(reference: Date, time: { hour: number; minute: number }): Date {
+  const [y, m, d] = [reference.getFullYear(), reference.getMonth(), reference.getDate()];
+  return [d - 1, d, d + 1]
+    .map((day) => new Date(y, m, day, time.hour, time.minute))
+    .reduce((best, c) =>
+      Math.abs(c.getTime() - reference.getTime()) < Math.abs(best.getTime() - reference.getTime()) ? c : best,
+    );
+}
+
+const sameFast = (a: Fast, b: Fast) => a.plannedStart.getTime() === b.plannedStart.getTime();
+
+/** The Fast with this planned start, with its new hours if it has an override. */
+export function fastAt(versions: PlanVersion[], plannedStart: Date, overrides: FastOverride[] = []): Fast | undefined {
+  const around = [new Date(plannedStart.getTime() - DAY_MS), new Date(plannedStart.getTime() + 2 * DAY_MS)] as const;
+  return fastsBetween(versions, ...around, overrides).find((f) => f.plannedStart.getTime() === plannedStart.getTime());
+}
+
+/** Why new hours for a Fast are refused, or undefined if they are fine. Two Fasts never overlap. */
+export function overrideError(
+  versions: PlanVersion[],
+  overrides: FastOverride[],
+  changed: FastOverride,
+  declared: DeclaredStatus[] = [],
+): string | undefined {
+  if (changed.end <= changed.start) return 'La fin du Fast doit être après son début.';
+  // The time of a Broken is entered as a time of day, which needs a Fast shorter than a day.
+  if (changed.end.getTime() - changed.start.getTime() >= DAY_MS) return 'Un Fast dure moins de 24 heures.';
+  const mine = declaredFor(changed, declared);
+  if (mine?.status === 'broken' && (mine.brokenAt < changed.start || mine.brokenAt > changed.end)) {
+    return `L'heure du Broken (${clock(mine.brokenAt)}) doit rester dans le Fast.`;
+  }
+  const others = fastsBetween(versions, changed.start, changed.end, overrides).filter((f) => !sameFast(f, changed));
+  const overlap = others.find((f) => f.start < changed.end && f.end > changed.start);
+  return overlap && `Ce Fast chevaucherait celui qui commence ${dayAndClock(overlap.start)}.`;
 }
 
 /** The Fast in progress, or else the last one that ended. Broken and Skipped Fasts included. */
-export function latestStartedFast(versions: PlanVersion[], now: Date): Fast | undefined {
-  return fastsBetween(versions, new Date(now.getTime() - 8 * DAY_MS), now)
+export function latestStartedFast(versions: PlanVersion[], now: Date, overrides: FastOverride[] = []): Fast | undefined {
+  return fastsBetween(versions, new Date(now.getTime() - 8 * DAY_MS), now, overrides)
     .filter((f) => f.start <= now)
     .at(-1);
 }
@@ -82,9 +132,14 @@ export function brokenAtFromClock(fast: Fast, time: { hour: number; minute: numb
 }
 
 /** A Broken or Skipped Fast is over, so the state moves on to the next one. */
-export function currentState(versions: PlanVersion[], now: Date, declared: DeclaredStatus[] = []): State {
+export function currentState(
+  versions: PlanVersion[],
+  now: Date,
+  declared: DeclaredStatus[] = [],
+  overrides: FastOverride[] = [],
+): State {
   // A week and a day covers a Plan with a single weekday.
-  const fast = fastsBetween(versions, now, new Date(now.getTime() + 8 * DAY_MS)).find(
+  const fast = fastsBetween(versions, now, new Date(now.getTime() + 8 * DAY_MS), overrides).find(
     (f) => f.end > now && !declaredFor(f, declared),
   );
   if (!fast) return { kind: 'none' };
@@ -104,12 +159,17 @@ export function currentState(versions: PlanVersion[], now: Date, declared: Decla
  * when it ends. The very first Plan starts with its own Fast in progress, if any.
  * Versions that have not taken effect yet are ignored: the caller replaces them with the new one.
  */
-export function effectiveFromForNewPlan(allVersions: PlanVersion[], plan: Plan, now: Date): Date {
+export function effectiveFromForNewPlan(
+  allVersions: PlanVersion[],
+  plan: Plan,
+  now: Date,
+  overrides: FastOverride[] = [],
+): Date {
   const versions = allVersions.filter((v) => v.effectiveFrom <= now);
   if (versions.length === 0) {
     const state = currentState([{ plan, effectiveFrom: new Date(0) }], now);
     return state.kind === 'fasting' ? state.fast.start : now;
   }
-  const state = currentState(versions, now);
+  const state = currentState(versions, now, [], overrides);
   return state.kind === 'fasting' ? state.fast.end : now;
 }
