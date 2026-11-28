@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert } from 'react-native';
 import { brokenAtFromClock, declaredFor, statusOf, type DeclaredStatus, type Fast } from './engine/schedule';
 import { EditFastLink } from './EditFastLink';
-import { clock, dayAndClock, parseClock } from './format';
+import { clock, parseClock } from './format';
 import { rescheduleNotifications } from './notifications';
 import { clearStatus, declareStatus } from './storage/statuses';
+import { Button, Card, DateTime, Row, space, Text, TimeField } from './ui';
 
 type Props = { fast: Fast; declared: DeclaredStatus[]; now: Date; onChange: () => void; linkToDetail?: boolean };
 
@@ -30,76 +31,46 @@ export function FastStatusCard({ fast, declared, now, onChange, linkToDetail = t
   };
 
   return (
-    <View style={styles.card}>
-      <Text style={styles.title}>
-        Fast du {dayAndClock(fast.start)} : {STATUS_LABELS[status]}
+    <Card style={{ marginTop: space[6] }}>
+      <Text variant="strong">
+        Fast du <DateTime date={fast.start} now={now} /> : {STATUS_LABELS[status]}
         {mine?.status === 'broken' && ` à ${clock(mine.brokenAt)}`}
       </Text>
 
       {linkToDetail && fast.end <= now && <EditFastLink fast={fast} label="Détail et heures" />}
 
       {(status === 'broken' || status === 'skipped') && (
-        <Button label="Retirer le statut" onPress={() => run(() => clearStatus(fast.plannedStart))} />
+        <Button small variant="secondary" label="Retirer le statut" onPress={() => run(() => clearStatus(fast.plannedStart))} />
       )}
 
       {(status === 'inProgress' || status === 'completed') && breaking === undefined && (
-        <View style={styles.row}>
-          <Button label="Je l'ai rompu" onPress={() => setBreaking(clock(now < fast.end ? now : fast.end))} />
-          <Button label="Skipped" onPress={() => run(() => declareStatus({ fastStart: fast.plannedStart, status: 'skipped' }))} />
-        </View>
+        <Row>
+          <Button small variant="secondary" label="Je l'ai rompu" onPress={() => setBreaking(clock(now < fast.end ? now : fast.end))} />
+          <Button small variant="secondary" label="Skipped" onPress={() => run(() => declareStatus({ fastStart: fast.plannedStart, status: 'skipped' }))} />
+        </Row>
       )}
 
       {breaking !== undefined && (
         <>
-          <Text style={styles.label}>Heure de rupture</Text>
-          <TextInput
-            style={styles.input}
-            value={breaking}
-            onChangeText={setBreaking}
-            keyboardType="numbers-and-punctuation"
-            accessibilityLabel="Heure de rupture du Fast"
-          />
+          <Text variant="small">Heure de rupture</Text>
+          <TimeField value={breaking} onChange={setBreaking} accessibilityLabel="Heure de rupture du Fast" />
           {!at && (
-            <Text style={styles.error}>
+            <Text variant="error">
               L'heure doit être entre {clock(fast.start)} et {clock(fast.end)}, et pas dans le futur.
             </Text>
           )}
-          <View style={styles.row}>
+          <Row>
             <Button
+              small
+              variant="secondary"
               label="Confirmer"
               disabled={!at}
               onPress={() => at && run(() => declareStatus({ fastStart: fast.plannedStart, status: 'broken', brokenAt: at }))}
             />
-            <Button label="Retour" onPress={() => setBreaking(undefined)} />
-          </View>
+            <Button small variant="secondary" label="Retour" onPress={() => setBreaking(undefined)} />
+          </Row>
         </>
       )}
-    </View>
+    </Card>
   );
 }
-
-function Button({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      style={[styles.button, disabled && styles.buttonOff]}
-      accessibilityRole="button"
-      accessibilityState={{ disabled }}
-    >
-      <Text style={styles.buttonText}>{label}</Text>
-    </Pressable>
-  );
-}
-
-const styles = StyleSheet.create({
-  card: { alignSelf: 'stretch', borderWidth: 1, borderColor: '#ddd', borderRadius: 12, padding: 16, gap: 10, marginTop: 24 },
-  title: { fontSize: 16, fontWeight: '600' },
-  label: { fontSize: 14, color: '#555' },
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  input: { borderWidth: 1, borderColor: '#999', borderRadius: 8, padding: 10, fontSize: 18 },
-  error: { color: '#b00020', fontSize: 14 },
-  button: { borderWidth: 1, borderColor: '#222', borderRadius: 8, paddingVertical: 8, paddingHorizontal: 14 },
-  buttonOff: { opacity: 0.4 },
-  buttonText: { fontSize: 15, color: '#222' },
-});

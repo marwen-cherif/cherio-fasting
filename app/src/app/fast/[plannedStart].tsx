@@ -1,14 +1,15 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput } from 'react-native';
+import { Alert } from 'react-native';
 import { fastAt, nearestClock, overrideError } from '../../engine/schedule';
 import { FastStatusCard } from '../../FastStatusCard';
-import { clock, dayAndClock, parseClock } from '../../format';
+import { clock, parseClock } from '../../format';
 import { rescheduleNotifications } from '../../notifications';
 import { loadOverrides, saveOverride } from '../../storage/overrides';
 import { loadDeclaredStatuses } from '../../storage/statuses';
 import { usePlanVersions } from '../../usePlanVersions';
 import { useNow } from '../../useNow';
+import { Button, DateTime, Loading, Screen, space, Text, TimeField } from '../../ui';
 import { useStored } from '../../useStored';
 
 /** Detail of one Fast: planned and real hours, status. Changing its hours never changes the Plan. */
@@ -26,8 +27,13 @@ export default function FastScreen() {
   const planned = versions && fastAt(versions, plannedStart);
   const fast = versions && overrides && fastAt(versions, plannedStart, overrides);
 
-  if (!versions || !overrides || !declared) return <ActivityIndicator style={styles.screen} />;
-  if (!planned || !fast) return <Text style={styles.screen}>Ce Fast n'existe plus dans le Plan.</Text>;
+  if (!versions || !overrides || !declared) return <Loading />;
+  if (!planned || !fast)
+    return (
+      <Screen>
+        <Text>Ce Fast n'existe plus dans le Plan.</Text>
+      </Screen>
+    );
   const [start, end] = [startText ?? clock(fast.start), endText ?? clock(fast.end)];
 
   // Times of day land within 12 hours of the planned ones, so a Fast can move past midnight.
@@ -50,42 +56,29 @@ export default function FastScreen() {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.screen}>
+    <Screen scroll>
       <FastStatusCard fast={fast} declared={declared} now={now} onChange={reloadDeclared} linkToDetail={false} />
 
-      <Text style={styles.heading}>Heures prévues</Text>
-      <Text style={styles.label}>
-        {dayAndClock(planned.start)} → {dayAndClock(planned.end)}, par le Plan, qui ne change pas.
+      <Text variant="heading">Heures prévues</Text>
+      <Text variant="small">
+        <DateTime date={planned.start} end={planned.end} now={now} />, par le Plan, qui ne change pas.
       </Text>
 
-      <Text style={styles.heading}>Heures réelles : début</Text>
-      <TextInput style={styles.input} value={start} onChangeText={setStart} keyboardType="numbers-and-punctuation" accessibilityLabel="Heure de début du Fast" />
-      {changed && <Text style={styles.label}>{dayAndClock(changed.start)}</Text>}
+      <Text variant="heading">Heures réelles : début</Text>
+      <TimeField value={start} onChange={setStart} accessibilityLabel="Heure de début du Fast" />
+      {changed && <DateTime date={changed.start} now={now} />}
 
-      <Text style={styles.heading}>Heures réelles : fin</Text>
-      <TextInput style={styles.input} value={end} onChangeText={setEnd} keyboardType="numbers-and-punctuation" accessibilityLabel="Heure de fin du Fast" />
-      {changed && <Text style={styles.label}>{dayAndClock(changed.end)}</Text>}
+      <Text variant="heading">Heures réelles : fin</Text>
+      <TimeField value={end} onChange={setEnd} accessibilityLabel="Heure de fin du Fast" />
+      {changed && <DateTime date={changed.end} now={now} />}
 
-      {error && <Text style={styles.error}>{error}</Text>}
-      <Pressable
+      {error && <Text variant="error">{error}</Text>}
+      <Button
+        label={saving ? 'Enregistrement…' : 'Enregistrer'}
         onPress={save}
         disabled={saving || !!error}
-        style={[styles.button, (saving || !!error) && styles.buttonOff]}
-        accessibilityRole="button"
-      >
-        <Text style={styles.buttonText}>{saving ? 'Enregistrement…' : 'Enregistrer'}</Text>
-      </Pressable>
-    </ScrollView>
+        style={{ marginTop: space[4] }}
+      />
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  screen: { padding: 24, gap: 12, backgroundColor: '#fff', flexGrow: 1 },
-  heading: { fontSize: 18, fontWeight: '600', marginTop: 12 },
-  label: { fontSize: 14, color: '#555' },
-  input: { borderWidth: 1, borderColor: '#999', borderRadius: 8, padding: 12, fontSize: 18 },
-  error: { color: '#b00020', fontSize: 14 },
-  button: { marginTop: 16, backgroundColor: '#222', padding: 16, borderRadius: 12, alignItems: 'center' },
-  buttonOff: { opacity: 0.4 },
-  buttonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
-});

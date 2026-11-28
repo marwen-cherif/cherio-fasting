@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { askForNotificationsOnce, rescheduleNotifications } from '../notifications';
+import { useColors } from '../ui';
 
 export default function RootLayout() {
   // Reschedule on every opening, which also moves the rolling horizon forward.
@@ -11,10 +12,18 @@ export default function RootLayout() {
     const sub = AppState.addEventListener('change', (s) => s === 'active' && rescheduleNotifications());
     return () => sub.remove();
   }, []);
+  const c = useColors();
 
   return (
     <>
-      <Stack>
+      <Stack
+        screenOptions={{
+          headerStyle: { backgroundColor: c.background },
+          headerTintColor: c.text,
+          headerShadowVisible: false,
+          contentStyle: { backgroundColor: c.background },
+        }}
+      >
         <Stack.Screen name="index" options={{ title: 'Cherio Fasting' }} />
         <Stack.Screen name="plan" options={{ title: 'Mon Plan' }} />
         <Stack.Screen name="settings" options={{ title: 'Réglages' }} />
