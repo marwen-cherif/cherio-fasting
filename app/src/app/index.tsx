@@ -90,6 +90,7 @@ export default function Home() {
         <Button label={versions.length === 0 ? 'Configurer mon Plan' : 'Modifier mon Plan'} style={{ marginTop: space[8] }} />
       </Link>
       <TextLink href="/history">Historique</TextLink>
+      <TextLink href="/stats">Statistiques</TextLink>
       <TextLink href="/reminders">Reminders</TextLink>
       <TextLink href="/settings">Réglages</TextLink>
     </Screen>
