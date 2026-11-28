@@ -2,7 +2,8 @@ import * as AuthSession from 'expo-auth-session';
 import * as SecureStore from 'expo-secure-store';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text } from 'react-native';
+import { Alert } from 'react-native';
+import { Button, Text } from './ui';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -19,11 +20,11 @@ const redirectUri = AuthSession.makeRedirectUri({ path: 'auth' });
 export function AccountSection() {
   return (
     <>
-      <Text style={styles.heading}>Compte</Text>
+      <Text variant="heading">Compte</Text>
       {ISSUER && CLIENT_ID && API_URL ? (
         <SignIn issuer={ISSUER} clientId={CLIENT_ID} apiUrl={API_URL} />
       ) : (
-        <Text style={styles.hint}>Connexion non configurée dans cette version de l'app.</Text>
+        <Text variant="small">Connexion non configurée dans cette version de l'app.</Text>
       )}
     </>
   );
@@ -67,25 +68,13 @@ function SignIn({ issuer, clientId, apiUrl }: { issuer: string; clientId: string
   };
 
   if (connected === undefined) return null;
-  if (connected) return <Text style={styles.label}>Connecté</Text>;
-  const disabled = !request || !discovery || busy;
+  if (connected) return <Text>Connecté</Text>;
   return (
-    <Pressable
+    <Button
+      variant="secondary"
+      label={busy ? 'Connexion…' : 'Se connecter'}
       onPress={signIn}
-      disabled={disabled}
-      style={[styles.button, disabled && styles.disabled]}
-      accessibilityRole="button"
-    >
-      <Text style={styles.buttonText}>{busy ? 'Connexion…' : 'Se connecter'}</Text>
-    </Pressable>
+      disabled={!request || !discovery || busy}
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  heading: { fontSize: 18, fontWeight: '600', marginTop: 12 },
-  label: { fontSize: 16 },
-  hint: { fontSize: 14, color: '#555' },
-  button: { borderWidth: 1, borderColor: '#222', borderRadius: 12, padding: 14, alignItems: 'center' },
-  disabled: { opacity: 0.4 },
-  buttonText: { fontSize: 16, color: '#222' },
-});
