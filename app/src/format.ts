@@ -44,3 +44,6 @@ export function counterParts(ms: number) {
   const [h, m, seconds] = [Math.floor(s / 3600), Math.floor(s / 60) % 60, pad(s % 60)];
   return h > 0 ? { big: String(h), unit: 'h', rest: pad(m), seconds } : { big: String(m), unit: 'min', rest: '', seconds };
 }
+
+/** lundi 8 février 2027 */
+export const longDay = (d: Date) => d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });

@@ -3,6 +3,7 @@ import { Alert, StyleSheet, Switch, View } from 'react-native';
 import { EATING_WINDOW_ENDING_MINUTES, type NotificationKind, type NotificationSettings } from '../engine/notifications';
 import { rescheduleNotifications } from '../notifications';
 import { PermissionsWarning } from '../PermissionsWarning';
+import { RamadanSection } from '../RamadanSection';
 import { exportBackup, importBackup } from '../storage/backup';
 import { loadNotificationSettings, saveNotificationSetting } from '../storage/settings';
 import { Button, Loading, Screen, space, Text, useColors } from '../ui';
@@ -69,6 +70,9 @@ export default function SettingsScreen() {
           />
         </View>
       ))}
+
+      <Text variant="heading">Ramadan</Text>
+      <RamadanSection />
 
       <Text variant="heading">Sauvegarde</Text>
       <Text variant="small">
