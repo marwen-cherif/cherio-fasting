@@ -4,6 +4,7 @@ import { AccountSection } from '../AccountSection';
 import { EATING_WINDOW_ENDING_MINUTES, type NotificationKind, type NotificationSettings } from '../engine/notifications';
 import { rescheduleNotifications } from '../notifications';
 import { PermissionsWarning } from '../PermissionsWarning';
+import { PrayerTimesSection } from '../PrayerTimesSection';
 import { RamadanSection } from '../RamadanSection';
 import { exportBackup, importBackup } from '../storage/backup';
 import { loadNotificationSettings, saveNotificationSetting } from '../storage/settings';
@@ -76,6 +77,8 @@ export default function SettingsScreen() {
 
       <Text variant="heading">Ramadan</Text>
       <RamadanSection key={imports} />
+
+      <PrayerTimesSection key={imports} />
 
       <Text variant="heading">Sauvegarde</Text>
       <Text variant="small">
