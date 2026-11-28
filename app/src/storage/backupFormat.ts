@@ -30,6 +30,12 @@ const isDays = (text: Value) => {
   return Array.isArray(days) && days.every((d) => Number.isInteger(d) && d >= 0 && d <= 6);
 };
 
+const isMinutesOfDay = (text: Value) => {
+  if (!jsonOk(text)) return false;
+  const minutes: unknown = JSON.parse(String(text));
+  return Array.isArray(minutes) && minutes.length > 0 && minutes.every((m) => Number.isInteger(m) && m >= 0 && m < 1440);
+};
+
 /** Every stored entity. Declare a new one here: export and import pick it up. */
 export const ENTITIES: Entity[] = [
   { table: 'plan_versions', key: 'id', unique: 'effective_from', valid: (r) => isDays(r.days) },
@@ -41,6 +47,15 @@ export const ENTITIES: Entity[] = [
   },
   { table: 'fast_overrides', key: 'id', unique: 'planned_start', valid: (r) => Number(r.end_at) > Number(r.start_at) },
   { table: 'settings', key: 'key', valid: (r) => jsonOk(r.value) },
+  {
+    table: 'reminders',
+    key: 'id',
+    valid: (r) =>
+      String(r.label).trim() !== '' &&
+      (r.paused === 0 || r.paused === 1) &&
+      (r.period === 'fast' || r.period === 'eating') &&
+      (r.every_minutes === null ? isMinutesOfDay(r.times) : Number(r.every_minutes) > 0 && r.times === null),
+  },
 ];
 
 const FORMAT = 'cherio-fasting';

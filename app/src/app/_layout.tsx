@@ -20,6 +20,8 @@ export default function RootLayout() {
         <Stack.Screen name="settings" options={{ title: 'Réglages' }} />
         <Stack.Screen name="fast/[plannedStart]" options={{ title: 'Fast' }} />
         <Stack.Screen name="history" options={{ title: 'Historique' }} />
+        <Stack.Screen name="reminders" options={{ title: 'Reminders' }} />
+        <Stack.Screen name="reminder/[id]" options={{ title: 'Reminder' }} />
       </Stack>
       <StatusBar style="auto" />
     </>
