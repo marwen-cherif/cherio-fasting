@@ -1,0 +1,73 @@
+import { Link } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { currentState } from '../engine/schedule';
+import { dayAndClock, duration } from '../format';
+import { usePlanVersions } from '../usePlanVersions';
+
+function useNow() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  return now;
+}
+
+export default function Home() {
+  const versions = usePlanVersions();
+  const now = useNow();
+  if (!versions) return <ActivityIndicator style={styles.container} />;
+
+  const state = currentState(versions, now);
+  const pending = versions.find((v) => v.effectiveFrom > now);
+
+  return (
+    <View style={styles.container}>
+      {state.kind === 'fasting' && (
+        <>
+          <Text style={styles.label}>Fast en cours</Text>
+          <Text style={styles.big} accessibilityLabel={`Temps restant ${duration(state.remainingMs)}`}>
+            {duration(state.remainingMs)}
+          </Text>
+          <Text style={styles.sub}>restant · fin {dayAndClock(state.fast.end)}</Text>
+          <Text style={styles.sub}>écoulé {duration(state.elapsedMs)}</Text>
+        </>
+      )}
+      {state.kind === 'eating' && (
+        <>
+          <Text style={styles.label}>Eating window</Text>
+          <Text style={styles.big} accessibilityLabel={`Prochain Fast dans ${duration(state.untilNextFastMs)}`}>
+            {duration(state.untilNextFastMs)}
+          </Text>
+          <Text style={styles.sub}>avant le prochain Fast</Text>
+          <Text style={styles.sub}>
+            {dayAndClock(state.nextFast.start)} → {dayAndClock(state.nextFast.end)}
+          </Text>
+        </>
+      )}
+      {state.kind === 'none' && (
+        <Text style={styles.label}>
+          {versions.length === 0 ? 'Aucun Plan pour le moment.' : 'Aucun Fast prévu : choisis au moins un jour.'}
+        </Text>
+      )}
+
+      {pending && <Text style={styles.sub}>Nouveau Plan à partir de {dayAndClock(pending.effectiveFrom)}</Text>}
+
+      <Link href="/plan" asChild>
+        <Pressable style={styles.button} accessibilityRole="button">
+          <Text style={styles.buttonText}>{versions.length === 0 ? 'Configurer mon Plan' : 'Modifier mon Plan'}</Text>
+        </Pressable>
+      </Link>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 24 },
+  label: { fontSize: 18, color: '#555', textAlign: 'center' },
+  big: { fontSize: 56, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  sub: { fontSize: 16, color: '#555', textAlign: 'center' },
+  button: { marginTop: 32, backgroundColor: '#222', paddingVertical: 14, paddingHorizontal: 24, borderRadius: 12 },
+  buttonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
+});
