@@ -25,6 +25,10 @@ DATABASE_URL=postgres://postgres:test@localhost:55432/postgres cargo test
 
 - `GET /health` : 200 si la base répond.
 - `GET /me` : l'identité (`{"sub": …}`) du porteur d'un JWT Zitadel valide. 401 sans token valide, 403 pour tout autre utilisateur que `ALLOWED_SUB`.
+- `POST /sync/push` : les changements du téléphone (`{"changes": [{"entity", "row"}]}`, 500 au plus). Pour chaque enregistrement, le `updated_at` le plus récent gagne, une égalité garde la version stockée, et une suppression (`deleted: 1`) est une version comme une autre. Tout ou rien : un changement qui ne colle pas au schéma de sa table donne 400 et rien n'est écrit.
+- `GET /sync/pull?cursor=N` : les changements écrits après le curseur, dans l'ordre d'écriture, et le nouveau curseur. Sans curseur, tout (restauration d'un nouveau téléphone).
+
+Le contrat complet est dans [`openapi.yaml`](openapi.yaml). Une table PostgreSQL par entité (`migrations/0002_sync.sql`), avec les mêmes clés et colonnes que l'app (`app/src/storage/db.ts`), plus une colonne `seq` qui ordonne les écritures. Ajouter une entité : la table dans une migration, et sa déclaration dans `ENTITIES` (`src/sync.rs`).
 
 ## Zitadel
 

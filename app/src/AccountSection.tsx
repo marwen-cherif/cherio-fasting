@@ -3,20 +3,17 @@ import * as SecureStore from 'expo-secure-store';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
 import { Alert } from 'react-native';
+import { dayAndClock } from './format';
+import { loadSyncState, type SyncState } from './storage/settings';
+import { API_URL, CLIENT_ID, ISSUER, onSyncDone, REFRESH_TOKEN_KEY, requestSync } from './sync';
 import { Button, Text } from './ui';
 
 WebBrowser.maybeCompleteAuthSession();
 
-// Set in app/.env.local (see app/.env.example) and in the EAS environment for builds.
-const ISSUER = process.env.EXPO_PUBLIC_ZITADEL_ISSUER;
-const CLIENT_ID = process.env.EXPO_PUBLIC_ZITADEL_CLIENT_ID;
-const API_URL = process.env.EXPO_PUBLIC_API_URL;
-
-const REFRESH_TOKEN_KEY = 'zitadelRefreshToken';
 // The scheme comes from app.json.
 const redirectUri = AuthSession.makeRedirectUri({ path: 'auth' });
 
-/** « Compte » in the settings: one-time Zitadel sign-in. Nothing else in the app depends on it. */
+/** « Compte » in the settings: one-time Zitadel sign-in, then the date of the last successful sync. */
 export function AccountSection() {
   return (
     <>
@@ -60,6 +57,7 @@ function SignIn({ issuer, clientId, apiUrl }: { issuer: string; clientId: string
       if (!res.ok) throw new Error(`le serveur a répondu ${res.status}`);
       await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, tokens.refreshToken);
       setConnected(true);
+      requestSync(); // On a new phone, this brings the whole history back.
     } catch (e) {
       Alert.alert('La connexion a échoué', String(e));
     } finally {
@@ -68,7 +66,7 @@ function SignIn({ issuer, clientId, apiUrl }: { issuer: string; clientId: string
   };
 
   if (connected === undefined) return null;
-  if (connected) return <Text>Connecté</Text>;
+  if (connected) return <LastSync />;
   return (
     <Button
       variant="secondary"
@@ -76,5 +74,31 @@ function SignIn({ issuer, clientId, apiUrl }: { issuer: string; clientId: string
       onPress={signIn}
       disabled={!request || !discovery || busy}
     />
+  );
+}
+
+/** Syncs on display, then shows when the last sync succeeded, kept up to date while the screen is open. */
+function LastSync() {
+  const [state, setState] = useState<SyncState>();
+  useEffect(() => {
+    let active = true;
+    const read = () => loadSyncState().then((s) => active && setState(s));
+    read();
+    const stop = onSyncDone(read);
+    requestSync();
+    return () => {
+      active = false;
+      stop();
+    };
+  }, []);
+  if (!state) return <Text>Connecté</Text>;
+  return (
+    <>
+      <Text>
+        Connecté ·{' '}
+        {state.lastSuccess ? `dernière synchronisation : ${dayAndClock(new Date(state.lastSuccess))}` : 'pas encore synchronisé'}
+      </Text>
+      {state.lastError ? <Text variant="small">La dernière tentative a échoué : {state.lastError}</Text> : null}
+    </>
   );
 }

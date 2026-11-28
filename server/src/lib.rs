@@ -3,12 +3,18 @@ use std::time::{Duration, Instant};
 
 use axum::extract::{FromRequestParts, State};
 use axum::http::{StatusCode, header::AUTHORIZATION, request::Parts};
-use axum::{Json, Router, routing::get};
+use axum::{
+    Json, Router,
+    routing::{get, post},
+};
 use jsonwebtoken::jwk::JwkSet;
 use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode, decode_header};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use tokio::sync::Mutex;
+
+mod sync;
+pub use sync::columns as sync_columns;
 
 pub struct Config {
     /// Zitadel instance URL, e.g. `https://my-instance.zitadel.cloud`. Must equal the token's `iss`.
@@ -41,6 +47,8 @@ pub async fn app(config: Config, db: PgPool) -> Result<Router, sqlx::migrate::Mi
     Ok(Router::new()
         .route("/health", get(health))
         .route("/me", get(me))
+        .route("/sync/push", post(sync::push))
+        .route("/sync/pull", get(sync::pull))
         .with_state(state))
 }
 
