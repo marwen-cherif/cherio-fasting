@@ -4,8 +4,10 @@ import * as Notifications from 'expo-notifications';
 import { useCallback, useEffect, useState } from 'react';
 import { AppState, Linking, Platform } from 'react-native';
 import { notificationsBetween } from './engine/notifications';
+import { ramadanConfirmationNotifications } from './engine/ramadan';
 import { reminderNotifications } from './engine/reminders';
 import { loadPlanVersions } from './storage/plans';
+import { loadRamadanPeriods } from './storage/ramadan';
 import { loadReminders } from './storage/reminders';
 import { loadNotificationSettings } from './storage/settings';
 import { loadOverrides } from './storage/overrides';
@@ -15,7 +17,8 @@ import { loadDeclaredStatuses } from './storage/statuses';
 // 14 days without opening it; upgrade to a background task (expo-background-task) if that matters.
 const HORIZON_DAYS = 14;
 // iOS keeps at most 64 scheduled notifications. The Fast ones (at most 3 a day, so 42) always go first;
-// Reminders fill the rest, earliest first, and the next ones follow at the next opening.
+// the Ramadan confirmation request comes next, then Reminders fill the rest, earliest first, and the next
+// ones follow at the next opening.
 const MAX_SCHEDULED = 60;
 const CHANNEL_ID = 'fasts';
 
@@ -29,12 +32,13 @@ Notifications.setNotificationHandler({
 });
 
 async function reschedule() {
-  const [versions, settings, declared, overrides, reminders] = await Promise.all([
+  const [versions, settings, declared, overrides, reminders, ramadan] = await Promise.all([
     loadPlanVersions(),
     loadNotificationSettings(),
     loadDeclaredStatuses(),
     loadOverrides(),
     loadReminders(),
+    loadRamadanPeriods(),
   ]);
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
@@ -44,9 +48,13 @@ async function reschedule() {
   }
   await Notifications.cancelAllScheduledNotificationsAsync();
   const now = new Date();
-  const fasts = notificationsBetween(versions, now, settings, HORIZON_DAYS, declared, overrides);
+  // The confirmation request may be weeks away: it is one notification, so it is not kept to the horizon.
+  const first = [
+    ...notificationsBetween(versions, now, settings, HORIZON_DAYS, declared, overrides),
+    ...ramadanConfirmationNotifications(ramadan, now),
+  ];
   const others = reminderNotifications(reminders, versions, now, HORIZON_DAYS, declared, overrides);
-  for (const n of [...fasts, ...others.slice(0, Math.max(0, MAX_SCHEDULED - fasts.length))]) {
+  for (const n of [...first, ...others.slice(0, Math.max(0, MAX_SCHEDULED - first.length))]) {
     await Notifications.scheduleNotificationAsync({
       content: { title: n.title, body: n.body },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: n.at, channelId: CHANNEL_ID },

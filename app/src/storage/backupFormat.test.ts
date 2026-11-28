@@ -40,6 +40,14 @@ const COLUMNS = {
     col('updated_at', 'INTEGER'),
     col('deleted', 'INTEGER', true, true),
   ],
+  ramadan_periods: [
+    col('id', 'TEXT'),
+    col('hijri_year', 'INTEGER'),
+    col('start', 'TEXT'),
+    col('days', 'INTEGER'),
+    col('updated_at', 'INTEGER'),
+    col('deleted', 'INTEGER', true, true),
+  ],
 };
 const plan = {
   id: 'p1',
@@ -61,8 +69,9 @@ const DATA: Tables = {
     { id: 'r1', label: "Boire de l'eau", period: 'fast', paused: 0, every_minutes: 120, times: null, updated_at: 70, deleted: 0 },
     { id: 'r2', label: 'Thé', period: 'eating', paused: 1, every_minutes: null, times: '[1170]', updated_at: 80, deleted: 0 },
   ],
+  ramadan_periods: [{ id: 'y1', hijri_year: 1448, start: '2027-02-09', days: 29, updated_at: 90, deleted: 0 }],
 };
-const EMPTY: Tables = { plan_versions: [], fast_statuses: [], fast_overrides: [], settings: [], reminders: [] };
+const EMPTY: Tables = { plan_versions: [], fast_statuses: [], fast_overrides: [], settings: [], reminders: [], ramadan_periods: [] };
 const NOW = new Date(1000);
 const file = (tables: object, version = 1) => JSON.stringify({ format: 'cherio-fasting', version, tables });
 
@@ -108,6 +117,16 @@ describe('backup', () => {
     ]);
   });
 
+  it('leaves one active Ramadan period per Hijri year', () => {
+    const [stored] = DATA.ramadan_periods;
+    const moved = { ...stored, id: 'y2', start: '2027-02-08', days: 30, updated_at: 95 };
+
+    expect(rowsToWrite({ ...EMPTY, ramadan_periods: [stored] }, { ...EMPTY, ramadan_periods: [moved] }, NOW).ramadan_periods).toEqual([
+      moved,
+      { ...stored, deleted: 1, updated_at: 1000 },
+    ]);
+  });
+
   it('reads a file without an entity declared later as having none of it', () => {
     expect(parseBackup(file({ plan_versions: [plan] }), COLUMNS)).toEqual({ tables: { plan_versions: [plan] } });
   });
@@ -125,6 +144,8 @@ describe('backup', () => {
     ['an unknown status', file({ fast_statuses: [{ ...status, status: 'foo' }] }), 'fast_statuses'],
     ['a Broken without its time', file({ fast_statuses: [{ ...status, broken_at: null }] }), 'fast_statuses'],
     ['a Reminder with no frequency', file({ reminders: [{ ...DATA.reminders[0], every_minutes: null }] }), 'reminders'],
+    ['a Ramadan period of 31 days', file({ ramadan_periods: [{ ...DATA.ramadan_periods[0], days: 31 }] }), 'ramadan_periods'],
+    ['a Ramadan period without a start date', file({ ramadan_periods: [{ ...DATA.ramadan_periods[0], start: 'soon' }] }), 'ramadan_periods'],
     ['a setting that is not JSON', file({ settings: [{ key: 'k', value: 'oops', updated_at: 1 }] }), 'settings'],
   ])('refuses %s with a clear message', (_, text, error) => {
     const message = error.includes(' ') ? error : `Un enregistrement de ${error} est mal formé.`;

@@ -3,6 +3,7 @@ import { Alert, StyleSheet, Switch, View } from 'react-native';
 import { EATING_WINDOW_ENDING_MINUTES, type NotificationKind, type NotificationSettings } from '../engine/notifications';
 import { rescheduleNotifications } from '../notifications';
 import { PermissionsWarning } from '../PermissionsWarning';
+import { RamadanSection } from '../RamadanSection';
 import { exportBackup, importBackup } from '../storage/backup';
 import { loadNotificationSettings, saveNotificationSetting } from '../storage/settings';
 import { Button, Loading, Screen, space, Text, useColors } from '../ui';
@@ -15,6 +16,7 @@ const KINDS: { kind: NotificationKind; label: string }[] = [
 
 export default function SettingsScreen() {
   const [settings, setSettings] = useState<NotificationSettings>();
+  const [imports, setImports] = useState(0);
   useEffect(() => {
     loadNotificationSettings().then(setSettings);
   }, []);
@@ -47,6 +49,7 @@ export default function SettingsScreen() {
       if ('error' in result) return Alert.alert("Import refusé, rien n'a été modifié", result.error);
       rescheduleNotifications();
       setSettings(await loadNotificationSettings());
+      setImports((n) => n + 1);
       Alert.alert('Import terminé', `${result.written} enregistrement(s) ajouté(s) ou mis à jour.`);
     } catch (e) {
       Alert.alert("L'import a échoué, rien n'a été modifié", String(e));
@@ -69,6 +72,9 @@ export default function SettingsScreen() {
           />
         </View>
       ))}
+
+      <Text variant="heading">Ramadan</Text>
+      <RamadanSection key={imports} />
 
       <Text variant="heading">Sauvegarde</Text>
       <Text variant="small">

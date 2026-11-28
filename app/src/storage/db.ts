@@ -43,6 +43,14 @@ const MIGRATIONS = [
     updated_at INTEGER NOT NULL,
     deleted INTEGER NOT NULL DEFAULT 0
   );`,
+  `CREATE TABLE ramadan_periods (
+    id TEXT PRIMARY KEY NOT NULL,
+    hijri_year INTEGER NOT NULL,
+    start TEXT NOT NULL,
+    days INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted INTEGER NOT NULL DEFAULT 0
+  );`,
 ];
 
 let opening: Promise<SQLiteDatabase> | undefined;

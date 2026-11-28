@@ -56,6 +56,12 @@ export const ENTITIES: Entity[] = [
       (r.period === 'fast' || r.period === 'eating') &&
       (r.every_minutes === null ? isMinutesOfDay(r.times) : Number(r.every_minutes) > 0 && r.times === null),
   },
+  {
+    table: 'ramadan_periods',
+    key: 'id',
+    unique: 'hijri_year',
+    valid: (r) => (r.days === 29 || r.days === 30) && /^\d{4}-\d{2}-\d{2}$/.test(String(r.start)),
+  },
 ];
 
 const FORMAT = 'cherio-fasting';
