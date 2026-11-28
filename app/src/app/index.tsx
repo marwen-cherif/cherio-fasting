@@ -6,6 +6,7 @@ import { FastStatusCard } from '../FastStatusCard';
 import { duration } from '../format';
 import { PermissionsWarning } from '../PermissionsWarning';
 import { loadOverrides } from '../storage/overrides';
+import { loadRamadanContext } from '../storage/ramadan';
 import { loadDeclaredStatuses } from '../storage/statuses';
 import { Button, Counter, DateTime, Link as TextLink, Loading, ProgressBar, Screen, space, Text } from '../ui';
 import { usePlanVersions } from '../usePlanVersions';
@@ -16,19 +17,21 @@ export default function Home() {
   const versions = usePlanVersions();
   const [declared, reloadDeclared] = useStored(loadDeclaredStatuses);
   const [overrides] = useStored(loadOverrides);
+  const [ramadanContext] = useStored(loadRamadanContext);
+  const ramadan = ramadanContext ?? undefined;
   const now = useNow();
   // The streak walks back through the history: once a minute is enough, not every tick.
   const minute = Math.floor(now.getTime() / 60_000);
   const streak = useMemo(
-    () => versions && declared && overrides && currentStreak(versions, new Date(minute * 60_000), declared, overrides),
-    [versions, declared, overrides, minute],
+    () => versions && declared && overrides && currentStreak(versions, new Date(minute * 60_000), declared, overrides, ramadan),
+    [versions, declared, overrides, ramadan, minute],
   );
-  if (!versions || !declared || !overrides) return <Loading />;
+  if (!versions || !declared || !overrides || ramadanContext === undefined) return <Loading />;
 
-  const state = currentState(versions, now, declared, overrides);
-  const latest = latestStartedFast(versions, now, overrides);
+  const state = currentState(versions, now, declared, overrides, ramadan);
+  const latest = latestStartedFast(versions, now, overrides, ramadan);
   // The state at the end of the Fast in progress gives the Fast after it.
-  const after = state.kind === 'fasting' ? currentState(versions, state.fast.end, declared, overrides) : undefined;
+  const after = state.kind === 'fasting' ? currentState(versions, state.fast.end, declared, overrides, ramadan) : undefined;
   const pending = versions.find((v) => v.effectiveFrom > now);
   // The Eating window opened when the latest Fast ended, or when it was broken.
   const mine = latest && declaredFor(latest, declared);

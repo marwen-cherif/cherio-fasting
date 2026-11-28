@@ -7,13 +7,15 @@ import { PermissionsWarning } from '../PermissionsWarning';
 import { PrayerTimesSection } from '../PrayerTimesSection';
 import { RamadanSection } from '../RamadanSection';
 import { exportBackup, importBackup } from '../storage/backup';
-import { loadNotificationSettings, saveNotificationSetting } from '../storage/settings';
-import { Button, Loading, Screen, space, Text, useColors } from '../ui';
+import { loadNotificationSettings, saveNotificationSetting, saveSuhoorMinutes, SUHOOR_MINUTES_CHOICES } from '../storage/settings';
+import { Button, Chip, Loading, Row, Screen, space, Text, useColors } from '../ui';
 
 const KINDS: { kind: NotificationKind; label: string }[] = [
   { kind: 'fastStart', label: 'Début du Fast' },
   { kind: 'fastEnd', label: 'Fin du Fast' },
   { kind: 'eatingWindowEnding', label: `Fin de l'Eating window (${EATING_WINDOW_ENDING_MINUTES} min avant)` },
+  { kind: 'suhoor', label: "Ramadan : fin du Suhoor (avant l'Imsak)" },
+  { kind: 'iftar', label: "Ramadan : l'Iftar" },
 ];
 
 export default function SettingsScreen() {
@@ -32,6 +34,18 @@ export default function SettingsScreen() {
       rescheduleNotifications();
     } catch (e) {
       setSettings((s) => s && { ...s, [kind]: !enabled });
+      Alert.alert("Le réglage n'a pas pu être enregistré", String(e));
+    }
+  };
+
+  const setSuhoorMinutes = async (minutes: number) => {
+    const before = settings.suhoorMinutes;
+    setSettings((s) => s && { ...s, suhoorMinutes: minutes });
+    try {
+      await saveSuhoorMinutes(minutes);
+      rescheduleNotifications();
+    } catch (e) {
+      setSettings((s) => s && { ...s, suhoorMinutes: before });
       Alert.alert("Le réglage n'a pas pu être enregistré", String(e));
     }
   };
@@ -74,6 +88,16 @@ export default function SettingsScreen() {
           />
         </View>
       ))}
+      {settings.suhoor && (
+        <>
+          <Text>Rappel de Suhoor, avant l'Imsak :</Text>
+          <Row>
+            {SUHOOR_MINUTES_CHOICES.map((m) => (
+              <Chip key={m} label={`${m} min`} selected={settings.suhoorMinutes === m} onPress={() => setSuhoorMinutes(m)} role="radio" />
+            ))}
+          </Row>
+        </>
+      )}
 
       <Text variant="heading">Ramadan</Text>
       <RamadanSection key={imports} />

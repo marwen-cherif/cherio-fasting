@@ -1,8 +1,11 @@
 // SQLite storage of the confirmed Ramadan periods (a proposal is computed, never stored). Rows are ready
 // for sync (ADR-0001): confirming new dates for a year sets the deleted flag on its old row.
 import { randomUUID } from 'expo-crypto';
-import type { RamadanPeriod } from '../engine/ramadan';
+import { methodForCountry, prayerTimes } from '../engine/prayerTimes';
+import { dayOf, type RamadanPeriod } from '../engine/ramadan';
+import type { RamadanContext } from '../engine/schedule';
 import { db } from './db';
+import { loadPrayerSettings } from './settings';
 
 type Row = { hijri_year: number; start: string; days: 29 | 30 };
 
@@ -29,4 +32,27 @@ export async function confirmRamadanPeriod(period: RamadanPeriod, now = new Date
       now.getTime(),
     );
   });
+}
+
+/**
+ * What the engine needs to make the Ramadan Fasts: the confirmed periods, and Imsak and Iftar (maghrib)
+ * computed from the position. `null` without a confirmed period or without a position: the Plan goes on.
+ */
+export async function loadRamadanContext(): Promise<RamadanContext | null> {
+  const [periods, { place, method, imsakOffsetMinutes }] = await Promise.all([loadRamadanPeriods(), loadPrayerSettings()]);
+  if (!place || periods.length === 0) return null;
+  const chosen = method ?? methodForCountry(place.country);
+  // The calendar and the streak ask for the same days again and again.
+  const cache = new Map<string, { imsak: Date; iftar: Date }>();
+  return {
+    periods,
+    times: (day) => {
+      const key = dayOf(day);
+      if (!cache.has(key)) {
+        const t = prayerTimes(place, day, chosen, imsakOffsetMinutes);
+        cache.set(key, { imsak: t.imsak, iftar: t.maghrib });
+      }
+      return cache.get(key)!;
+    },
+  };
 }
