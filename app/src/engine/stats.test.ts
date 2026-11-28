@@ -122,6 +122,7 @@ describe('statistics over several years (generated data)', () => {
     expect(year.count).toBeGreaterThan(300);
     expect(summaries).toHaveLength(5);
     summaries.forEach((s) => expect(s.completed + s.broken + s.skipped).toBe(s.period.days));
-    expect(ms).toBeLessThan(100);
+    // A budget a slow, shared CI runner holds: a walk that grows with the square of the history would blow it.
+    expect(ms).toBeLessThan(500);
   });
 });

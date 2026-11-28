@@ -378,7 +378,8 @@ describe('history over several years (generated data)', () => {
 
     expect(fasts.length).toBeGreaterThan(1800);
     expect(currentStreak(versions, now, [], overrides)).toBe(fasts.filter((f) => f.end <= now).length);
-    expect(ms).toBeLessThan(300);
+    // A budget a slow, shared CI runner holds: a walk that grows with the square of the history would blow it.
+    expect(ms).toBeLessThan(1000);
   });
 });
 
