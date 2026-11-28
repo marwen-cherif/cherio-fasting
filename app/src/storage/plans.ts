@@ -5,6 +5,7 @@ import type { ProtocolId } from '../engine/protocols';
 import { effectiveFromForNewPlan, type Plan, type PlanVersion } from '../engine/schedule';
 import { db } from './db';
 import { loadOverrides } from './overrides';
+import { loadRamadanContext } from './ramadan';
 
 export type StoredPlanVersion = PlanVersion & { protocol: ProtocolId };
 
@@ -33,7 +34,8 @@ export async function loadPlanVersions(): Promise<StoredPlanVersion[]> {
 
 export async function savePlan(protocol: ProtocolId, plan: Plan, now = new Date()): Promise<void> {
   const database = await db();
-  const effectiveFrom = effectiveFromForNewPlan(await loadPlanVersions(), plan, now, await loadOverrides());
+  const ramadan = (await loadRamadanContext()) ?? undefined;
+  const effectiveFrom = effectiveFromForNewPlan(await loadPlanVersions(), plan, now, await loadOverrides(), ramadan);
   await database.withTransactionAsync(async () => {
     // A version that has not taken effect yet is replaced by the new one.
     await database.runAsync(

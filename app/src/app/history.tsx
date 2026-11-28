@@ -5,6 +5,7 @@ import { monthDays } from '../engine/schedule';
 import { fastHref } from '../EditFastLink';
 import { STATUS_LABELS } from '../FastStatusCard';
 import { loadOverrides } from '../storage/overrides';
+import { loadRamadanContext } from '../storage/ramadan';
 import { loadDeclaredStatuses } from '../storage/statuses';
 import { usePlanVersions } from '../usePlanVersions';
 import { Loading, radius, Screen, space, statusColors, Text, type, useColors } from '../ui';
@@ -17,13 +18,14 @@ export default function HistoryScreen() {
   const versions = usePlanVersions();
   const [declared] = useStored(loadDeclaredStatuses);
   const [overrides] = useStored(loadOverrides);
+  const [ramadan] = useStored(loadRamadanContext);
   const c = useColors();
   const colors = statusColors(c);
   const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
-  if (!versions || !declared || !overrides) return <Loading />;
+  if (!versions || !declared || !overrides || ramadan === undefined) return <Loading />;
 
   const now = new Date();
-  const days = monthDays(versions, month.getFullYear(), month.getMonth(), now, declared, overrides);
+  const days = monthDays(versions, month.getFullYear(), month.getMonth(), now, declared, overrides, ramadan ?? undefined);
   const leading = (month.getDay() + 6) % 7; // Monday first, as on a French calendar.
   const title = month.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
   const isThisMonth = month.getFullYear() === now.getFullYear() && month.getMonth() === now.getMonth();
@@ -54,7 +56,7 @@ export default function HistoryScreen() {
         ))}
         {days.map(({ day, fast, status }) => {
           const today = isThisMonth && day === now.getDate();
-          const label = `${day} ${title}${today ? ", aujourd'hui" : ''} : ${status ? STATUS_LABELS[status] : 'pas de Fast'}`;
+          const label = `${day} ${title}${today ? ", aujourd'hui" : ''} : ${status ? STATUS_LABELS[status] : 'pas de Fast'}${fast?.ramadan ? ', Ramadan' : ''}`;
           return (
             <View key={day} style={[styles.cell, today && { borderWidth: 2, borderColor: c.text, borderRadius: radius.pill }]}>
               <Pressable
@@ -65,6 +67,8 @@ export default function HistoryScreen() {
                 accessibilityLabel={label}
               >
                 <RNText style={[styles.dayText, { color: status ? colors[status].text : c.textMuted }]}>{day}</RNText>
+                {/* ADR-0003: Ramadan is not a status, it is an ochre marker on top of it. */}
+                {fast?.ramadan && <View style={[styles.marker, { backgroundColor: c.ramadan, borderColor: c.surface }]} />}
               </Pressable>
             </View>
           );
@@ -78,6 +82,10 @@ export default function HistoryScreen() {
             <Text variant="small">{STATUS_LABELS[s]}</Text>
           </View>
         ))}
+        <View style={styles.legendItem}>
+          <View style={[styles.marker, styles.legendMarker, { backgroundColor: c.ramadan, borderColor: c.surface }]} />
+          <Text variant="small">Ramadan</Text>
+        </View>
       </View>
     </Screen>
   );
@@ -96,4 +104,6 @@ const styles = StyleSheet.create({
   legend: { flexDirection: 'row', gap: space[4], justifyContent: 'center' },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   swatch: { width: 14, height: 14, borderRadius: radius.pill },
+  marker: { position: 'absolute', bottom: 3, width: 8, height: 8, borderRadius: radius.pill, borderWidth: 1 },
+  legendMarker: { position: 'relative', bottom: 0 },
 });

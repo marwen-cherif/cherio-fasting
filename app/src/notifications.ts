@@ -7,7 +7,7 @@ import { notificationsBetween } from './engine/notifications';
 import { ramadanConfirmationNotifications } from './engine/ramadan';
 import { reminderNotifications } from './engine/reminders';
 import { loadPlanVersions } from './storage/plans';
-import { loadRamadanPeriods } from './storage/ramadan';
+import { loadRamadanContext, loadRamadanPeriods } from './storage/ramadan';
 import { loadReminders } from './storage/reminders';
 import { loadNotificationSettings } from './storage/settings';
 import { loadOverrides } from './storage/overrides';
@@ -32,13 +32,14 @@ Notifications.setNotificationHandler({
 });
 
 async function reschedule() {
-  const [versions, settings, declared, overrides, reminders, ramadan] = await Promise.all([
+  const [versions, settings, declared, overrides, reminders, ramadan, context] = await Promise.all([
     loadPlanVersions(),
     loadNotificationSettings(),
     loadDeclaredStatuses(),
     loadOverrides(),
     loadReminders(),
     loadRamadanPeriods(),
+    loadRamadanContext(),
   ]);
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
@@ -50,10 +51,10 @@ async function reschedule() {
   const now = new Date();
   // The confirmation request may be weeks away: it is one notification, so it is not kept to the horizon.
   const first = [
-    ...notificationsBetween(versions, now, settings, HORIZON_DAYS, declared, overrides),
+    ...notificationsBetween(versions, now, settings, HORIZON_DAYS, declared, overrides, context ?? undefined),
     ...ramadanConfirmationNotifications(ramadan, now),
   ];
-  const others = reminderNotifications(reminders, versions, now, HORIZON_DAYS, declared, overrides);
+  const others = reminderNotifications(reminders, versions, now, HORIZON_DAYS, declared, overrides, context ?? undefined);
   for (const n of [...first, ...others.slice(0, Math.max(0, MAX_SCHEDULED - first.length))]) {
     await Notifications.scheduleNotificationAsync({
       content: { title: n.title, body: n.body },

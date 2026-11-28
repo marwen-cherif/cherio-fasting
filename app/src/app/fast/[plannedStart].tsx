@@ -6,6 +6,7 @@ import { FastStatusCard } from '../../FastStatusCard';
 import { clock, parseClock } from '../../format';
 import { rescheduleNotifications } from '../../notifications';
 import { loadOverrides, saveOverride } from '../../storage/overrides';
+import { loadRamadanContext } from '../../storage/ramadan';
 import { loadDeclaredStatuses } from '../../storage/statuses';
 import { usePlanVersions } from '../../usePlanVersions';
 import { useNow } from '../../useNow';
@@ -18,16 +19,18 @@ export default function FastScreen() {
   const versions = usePlanVersions();
   const [overrides] = useStored(loadOverrides);
   const [declared, reloadDeclared] = useStored(loadDeclaredStatuses);
+  const [ramadanContext] = useStored(loadRamadanContext);
+  const ramadan = ramadanContext ?? undefined;
   // Undefined until edited: the inputs then show the current hours of the Fast.
   const [startText, setStart] = useState<string>();
   const [endText, setEnd] = useState<string>();
   const [saving, setSaving] = useState(false);
   const now = useNow();
 
-  const planned = versions && fastAt(versions, plannedStart);
-  const fast = versions && overrides && fastAt(versions, plannedStart, overrides);
+  const planned = versions && fastAt(versions, plannedStart, [], ramadan);
+  const fast = versions && overrides && fastAt(versions, plannedStart, overrides, ramadan);
 
-  if (!versions || !overrides || !declared) return <Loading />;
+  if (!versions || !overrides || !declared || ramadanContext === undefined) return <Loading />;
   if (!planned || !fast)
     return (
       <Screen>
@@ -40,7 +43,7 @@ export default function FastScreen() {
   const [startTime, endTime] = [parseClock(start), parseClock(end)];
   const changed = startTime &&
     endTime && { plannedStart, start: nearestClock(planned.start, startTime), end: nearestClock(planned.end, endTime) };
-  const error = changed ? overrideError(versions, overrides, changed, declared) : "L'heure doit être au format 19:00.";
+  const error = changed ? overrideError(versions, overrides, changed, declared, ramadan) : "L'heure doit être au format 19:00.";
 
   const save = async () => {
     if (!changed || error) return;

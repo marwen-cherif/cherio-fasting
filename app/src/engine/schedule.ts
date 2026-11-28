@@ -1,6 +1,7 @@
 // Scheduling engine: pure TypeScript, no Expo, React or storage. See GLOSSARY.md for the terms.
 // Times are local wall-clock times, so a Fast keeps its hours across DST changes.
 import { clock, dayAndClock } from '../format';
+import { addDays, dateOf, dayOf, lastDay, type RamadanPeriod } from './ramadan';
 
 export type Plan = {
   /** Local time at which the Eating window opens. */
@@ -14,10 +15,38 @@ export type Plan = {
 export type PlanVersion = { plan: Plan; effectiveFrom: Date };
 
 /** `plannedStart` identifies a Fast, even after its hours were changed. */
-export type Fast = { plannedStart: Date; start: Date; end: Date };
+export type Fast = { plannedStart: Date; start: Date; end: Date; ramadan?: true };
 
 /** New hours for one Fast, without changing the Plan. */
 export type FastOverride = Fast;
+
+/** The confirmed Ramadan periods, and the Imsak and Iftar of a day (computed by the app from the position). */
+export type RamadanContext = { periods: RamadanPeriod[]; times: (day: Date) => { imsak: Date; iftar: Date } };
+
+/** The new hours of an override, keeping what else the Fast is (a Ramadan Fast stays one). */
+const applyOverride = (f: Fast, o?: FastOverride): Fast => (o ? { ...f, start: o.start, end: o.end } : f);
+
+/** A Plan Fast belongs to the day it ends: the Plan has none on a Ramadan day, nor on Eid, the day after. */
+const pausedByRamadan = (f: Fast, { periods }: RamadanContext) => {
+  const day = dayOf(f.end);
+  return periods.some((p) => p.start <= day && day <= addDays(lastDay(p), 1));
+};
+
+/**
+ * One Fast a day of each confirmed Ramadan period, from Imsak to Iftar, for the days within [from, to]. Its
+ * identity is the local midnight of its day: Imsak moves when the city changes, the day does not.
+ */
+function ramadanFasts({ periods, times }: RamadanContext, from: Date, to: Date): Fast[] {
+  const [first, last] = [dayOf(from), dayOf(to)];
+  return periods
+    .flatMap((p) => Array.from({ length: p.days }, (_, i) => addDays(p.start, i)))
+    .filter((day) => first <= day && day <= last)
+    .map((day) => {
+      const midnight = dateOf(day);
+      const { imsak, iftar } = times(midnight);
+      return { plannedStart: midnight, start: imsak, end: iftar, ramadan: true as const };
+    });
+}
 
 /** A status the user declared on a Fast, which is identified by its planned start. */
 export type DeclaredStatus = { fastStart: Date } & ({ status: 'broken'; brokenAt: Date } | { status: 'skipped' });
@@ -60,19 +89,29 @@ function planFasts(plan: Plan, from: Date, to: Date): Fast[] {
 
 /**
  * Every Fast that overlaps [from, to], in chronological order. `versions` is sorted by effectiveFrom.
- * An override changes the hours of one Fast; the Plan still owns it by its planned start.
+ * An override changes the hours of one Fast; the Plan still owns it by its planned start. During a
+ * confirmed Ramadan period the Plan is paused and each day has a Fast from Imsak to Iftar.
  */
-export function fastsBetween(versions: PlanVersion[], from: Date, to: Date, overrides: FastOverride[] = []): Fast[] {
+export function fastsBetween(
+  versions: PlanVersion[],
+  from: Date,
+  to: Date,
+  overrides: FastOverride[] = [],
+  ramadan?: RamadanContext,
+): Fast[] {
   // A day of margin finds the Fasts an override moved into [from, to] (overrides move a Fast by under a day).
   const [wideFrom, wideTo] = [new Date(from.getTime() - DAY_MS), new Date(to.getTime() + DAY_MS)];
-  return versions
+  const fromPlan = versions
     .flatMap(({ plan, effectiveFrom }, i) => {
       const until = versions[i + 1]?.effectiveFrom;
       return planFasts(plan, wideFrom, wideTo).filter(
         (f) => f.plannedStart >= effectiveFrom && (!until || f.plannedStart < until),
       );
     })
-    .map((f) => overrides.find((o) => sameFast(o, f)) ?? f)
+    .filter((f) => !ramadan || !pausedByRamadan(f, ramadan));
+  return [...fromPlan, ...(ramadan ? ramadanFasts(ramadan, wideFrom, wideTo) : [])]
+    .sort((a, b) => a.plannedStart.getTime() - b.plannedStart.getTime())
+    .map((f) => applyOverride(f, overrides.find((o) => sameFast(o, f))))
     .filter((f) => f.end > from && f.start <= to);
 }
 
@@ -89,9 +128,14 @@ export function nearestClock(reference: Date, time: { hour: number; minute: numb
 const sameFast = (a: Fast, b: Fast) => a.plannedStart.getTime() === b.plannedStart.getTime();
 
 /** The Fast with this planned start, with its new hours if it has an override. */
-export function fastAt(versions: PlanVersion[], plannedStart: Date, overrides: FastOverride[] = []): Fast | undefined {
+export function fastAt(
+  versions: PlanVersion[],
+  plannedStart: Date,
+  overrides: FastOverride[] = [],
+  ramadan?: RamadanContext,
+): Fast | undefined {
   const around = [new Date(plannedStart.getTime() - DAY_MS), new Date(plannedStart.getTime() + 2 * DAY_MS)] as const;
-  return fastsBetween(versions, ...around, overrides).find((f) => f.plannedStart.getTime() === plannedStart.getTime());
+  return fastsBetween(versions, ...around, overrides, ramadan).find((f) => f.plannedStart.getTime() === plannedStart.getTime());
 }
 
 /** Why new hours for a Fast are refused, or undefined if they are fine. Two Fasts never overlap. */
@@ -100,6 +144,7 @@ export function overrideError(
   overrides: FastOverride[],
   changed: FastOverride,
   declared: DeclaredStatus[] = [],
+  ramadan?: RamadanContext,
 ): string | undefined {
   if (changed.end <= changed.start) return 'La fin du Fast doit être après son début.';
   // The time of a Broken is entered as a time of day, which needs a Fast shorter than a day.
@@ -108,7 +153,7 @@ export function overrideError(
   if (mine?.status === 'broken' && (mine.brokenAt < changed.start || mine.brokenAt > changed.end)) {
     return `L'heure du Broken (${clock(mine.brokenAt)}) doit rester dans le Fast.`;
   }
-  const others = fastsBetween(versions, changed.start, changed.end, overrides).filter((f) => !sameFast(f, changed));
+  const others = fastsBetween(versions, changed.start, changed.end, overrides, ramadan).filter((f) => !sameFast(f, changed));
   const overlap = others.find((f) => f.start < changed.end && f.end > changed.start);
   return overlap && `Ce Fast chevaucherait celui qui commence ${dayAndClock(overlap.start)}.`;
 }
@@ -126,13 +171,14 @@ export function monthDays(
   now: Date,
   declared: DeclaredStatus[],
   overrides: FastOverride[] = [],
+  ramadan?: RamadanContext,
 ): CalendarDay[] {
   const [first, next] = [new Date(year, month, 1), new Date(year, month + 1, 1)];
   const changed = new Map(overrides.map((o) => [o.plannedStart.getTime(), o]));
   const byDay = new Map(
-    fastsBetween(versions, new Date(first.getTime() - DAY_MS), next)
+    fastsBetween(versions, new Date(first.getTime() - DAY_MS), next, [], ramadan)
       .filter((planned) => planned.end >= first && planned.end < next)
-      .map((planned) => [planned.end.getDate(), changed.get(planned.plannedStart.getTime()) ?? planned]),
+      .map((planned) => [planned.end.getDate(), applyOverride(planned, changed.get(planned.plannedStart.getTime()))]),
   );
   const count = new Date(year, month + 1, 0).getDate();
   return Array.from({ length: count }, (_, i) => {
@@ -150,6 +196,7 @@ export function currentStreak(
   now: Date,
   declared: DeclaredStatus[],
   overrides: FastOverride[] = [],
+  ramadan?: RamadanContext,
 ): number {
   const first = versions[0]?.effectiveFrom;
   const byStart = new Map(declared.map((d) => [d.fastStart.getTime(), d]));
@@ -158,7 +205,7 @@ export function currentStreak(
   // Goes a day before the first Plan: new hours can move its first Fast a little earlier.
   for (let to = now; first && to.getTime() > first.getTime() - DAY_MS; to = new Date(to.getTime() - 30 * DAY_MS)) {
     const from = new Date(to.getTime() - 30 * DAY_MS);
-    const fasts = fastsBetween(versions, from, to, overrides).filter((f) => f.start > from && f.start <= to);
+    const fasts = fastsBetween(versions, from, to, overrides, ramadan).filter((f) => f.start > from && f.start <= to);
     for (const fast of fasts.reverse()) {
       if (byStart.has(fast.plannedStart.getTime())) return streak;
       if (fast.end <= now) streak++;
@@ -168,8 +215,13 @@ export function currentStreak(
 }
 
 /** The Fast in progress, or else the last one that ended. Broken and Skipped Fasts included. */
-export function latestStartedFast(versions: PlanVersion[], now: Date, overrides: FastOverride[] = []): Fast | undefined {
-  return fastsBetween(versions, new Date(now.getTime() - 8 * DAY_MS), now, overrides)
+export function latestStartedFast(
+  versions: PlanVersion[],
+  now: Date,
+  overrides: FastOverride[] = [],
+  ramadan?: RamadanContext,
+): Fast | undefined {
+  return fastsBetween(versions, new Date(now.getTime() - 8 * DAY_MS), now, overrides, ramadan)
     .filter((f) => f.start <= now)
     .at(-1);
 }
@@ -191,9 +243,10 @@ export function currentState(
   now: Date,
   declared: DeclaredStatus[] = [],
   overrides: FastOverride[] = [],
+  ramadan?: RamadanContext,
 ): State {
   // A week and a day covers a Plan with a single weekday.
-  const fast = fastsBetween(versions, now, new Date(now.getTime() + 8 * DAY_MS), overrides).find(
+  const fast = fastsBetween(versions, now, new Date(now.getTime() + 8 * DAY_MS), overrides, ramadan).find(
     (f) => f.end > now && !declaredFor(f, declared),
   );
   if (!fast) return { kind: 'none' };
@@ -218,12 +271,13 @@ export function effectiveFromForNewPlan(
   plan: Plan,
   now: Date,
   overrides: FastOverride[] = [],
+  ramadan?: RamadanContext,
 ): Date {
   const versions = allVersions.filter((v) => v.effectiveFrom <= now);
   if (versions.length === 0) {
     const state = currentState([{ plan, effectiveFrom: new Date(0) }], now);
     return state.kind === 'fasting' ? state.fast.start : now;
   }
-  const state = currentState(versions, now, [], overrides);
+  const state = currentState(versions, now, [], overrides, ramadan);
   return state.kind === 'fasting' ? state.fast.end : now;
 }

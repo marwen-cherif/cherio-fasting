@@ -1,5 +1,5 @@
 import { reminderNotifications, type Reminder } from './reminders';
-import type { Plan, PlanVersion } from './schedule';
+import type { Plan, PlanVersion, RamadanContext } from './schedule';
 
 // Tests run with TZ=Europe/Paris (see jest.global-setup.js).
 const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
@@ -62,5 +62,20 @@ describe('reminderNotifications', () => {
     const tea: Reminder = { id: 'r2', label: 'Thé', period: 'eating', paused: false, times: [{ hour: 16, minute: 0 }] };
 
     expect(times(reminderNotifications([tea], mondays, at(2026, 3, 3, 8), 2))).toEqual([at(2026, 3, 3, 16), at(2026, 3, 4, 16)]);
+  });
+
+  it('never rings a Fast Reminder during a Ramadan Fast, and follows the Ramadan Eating window', () => {
+    // 1447: 18 February → 19 March 2026. Imsak 06:00, Iftar 18:30.
+    const ramadan: RamadanContext = {
+      periods: [{ hijriYear: 1447, start: '2026-02-18', days: 30 }],
+      times: (day) => ({
+        imsak: new Date(day.getFullYear(), day.getMonth(), day.getDate(), 6),
+        iftar: new Date(day.getFullYear(), day.getMonth(), day.getDate(), 18, 30),
+      }),
+    };
+    const snack: Reminder = { id: 'r3', label: 'Collation', period: 'eating', paused: false, times: [{ hour: 22, minute: 0 }, { hour: 12, minute: 0 }] };
+
+    expect(reminderNotifications([water], omadAlways, at(2026, 3, 2, 8), 1, [], [], ramadan)).toEqual([]);
+    expect(times(reminderNotifications([snack], omadAlways, at(2026, 3, 2, 8), 1, [], [], ramadan))).toEqual([at(2026, 3, 2, 22)]);
   });
 });

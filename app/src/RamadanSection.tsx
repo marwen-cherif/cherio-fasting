@@ -5,6 +5,7 @@ import { dateOf, lastDay, nextRamadan, shiftRamadan, type RamadanPeriod, type Sh
 import { longDay } from './format';
 import { rescheduleNotifications } from './notifications';
 import { confirmRamadanPeriod, loadRamadanPeriods } from './storage/ramadan';
+import { loadPrayerSettings } from './storage/settings';
 import { Button, Chip, Row, space, Text } from './ui';
 
 const SHIFTS: { shift: Shift; label: string }[] = [
@@ -18,22 +19,22 @@ const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.p
 
 /** Remount it (with a new `key`) to read the stored dates again, e.g. after an import. */
 export function RamadanSection() {
-  const [loaded, setLoaded] = useState<{ proposal?: RamadanPeriod; confirmed?: RamadanPeriod }>();
+  const [loaded, setLoaded] = useState<{ proposal?: RamadanPeriod; confirmed?: RamadanPeriod; hasPlace?: boolean }>();
   const [shift, setShift] = useState<Shift>(0);
   const [days, setDays] = useState<29 | 30>(30);
 
   useEffect(() => {
-    loadRamadanPeriods().then((all) => {
+    Promise.all([loadRamadanPeriods(), loadPrayerSettings()]).then(([all, prayer]) => {
       const proposal = nextRamadan(new Date(), all);
       const confirmed = all.find((p) => p.hijriYear === proposal?.hijriYear);
-      setLoaded({ proposal, confirmed });
+      setLoaded({ proposal, confirmed, hasPlace: !!prayer.place });
       if (proposal) setDays(confirmed?.days ?? proposal.days);
       if (proposal && confirmed) setShift(Math.max(-1, Math.min(1, daysBetween(proposal.start, confirmed.start))) as Shift);
     });
   }, []);
 
   if (!loaded) return null;
-  const { proposal, confirmed } = loaded;
+  const { proposal, confirmed, hasPlace } = loaded;
   if (!proposal) return <Text variant="small">Aucune date de Ramadan connue pour les années à venir.</Text>;
 
   // A shift of one day with the proposed length is always allowed: it moves the end by one day too.
@@ -46,7 +47,7 @@ export function RamadanSection() {
   const confirm = async () => {
     try {
       await confirmRamadanPeriod(chosen);
-      setLoaded({ proposal, confirmed: chosen });
+      setLoaded({ proposal, confirmed: chosen, hasPlace });
       rescheduleNotifications();
     } catch (e) {
       Alert.alert("Les dates n'ont pas pu être enregistrées", String(e));
@@ -76,6 +77,12 @@ export function RamadanSection() {
         Du {longDay(dateOf(chosen.start))} au {longDay(dateOf(lastDay(chosen)))}.{' '}
         {confirmed ? (unchanged ? 'Confirmée.' : 'Pas encore enregistrée.') : 'À confirmer.'}
       </Text>
+      {confirmed && !hasPlace && (
+        <Text variant="small">
+          Choisis ta ville dans « Horaires de prière » : sans position, les Fasts de Ramadan ne peuvent pas être calculés, et le
+          Plan continue.
+        </Text>
+      )}
       <Button label="Confirmer ces dates" variant="secondary" onPress={confirm} disabled={unchanged} />
     </View>
   );

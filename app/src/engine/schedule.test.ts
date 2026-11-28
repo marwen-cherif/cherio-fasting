@@ -12,6 +12,7 @@ import {
   statusOf,
   type Plan,
   type PlanVersion,
+  type RamadanContext,
 } from './schedule';
 
 // Tests run with TZ=Europe/Paris (see jest.global-setup.js).
@@ -402,5 +403,72 @@ describe('history edge cases', () => {
     // Exactly 30 days after the start of the Plan, with no DST change in between. Fasts end 2 … 31 January.
     const omadSince = [since(omad, at(2026, 1, 1, 20))];
     expect(currentStreak(omadSince, at(2026, 1, 31, 20), [])).toBe(30);
+  });
+});
+
+describe('Ramadan Fasts', () => {
+  // 1447: 18 February → 19 March 2026 (30 days), Eid on 20 March. Imsak 06:00, Iftar 18:30 every day.
+  const ramadan: RamadanContext = {
+    periods: [{ hijriYear: 1447, start: '2026-02-18', days: 30 }],
+    times: (day) => ({
+      imsak: new Date(day.getFullYear(), day.getMonth(), day.getDate(), 6),
+      iftar: new Date(day.getFullYear(), day.getMonth(), day.getDate(), 18, 30),
+    }),
+  };
+
+  it('pauses the Plan and makes one Fast a day from Imsak to Iftar', () => {
+    const fasts = fastsBetween(omadAlways, at(2026, 3, 2), at(2026, 3, 4), [], ramadan);
+
+    expect(span(fasts)).toEqual([
+      [at(2026, 3, 2, 6), at(2026, 3, 2, 18, 30)],
+      [at(2026, 3, 3, 6), at(2026, 3, 3, 18, 30)],
+    ]);
+    // Its identity is the Ramadan day itself: Imsak moves with the city, the day does not.
+    expect(fasts[0]).toMatchObject({ plannedStart: at(2026, 3, 2), ramadan: true });
+  });
+
+  it('ends the last Plan Fast at its usual time on the eve, then leaves the night free until Imsak', () => {
+    const fasts = fastsBetween(omadAlways, at(2026, 2, 17), at(2026, 2, 18, 12), [], ramadan);
+
+    expect(span(fasts)).toEqual([
+      [at(2026, 2, 16, 20), at(2026, 2, 17, 19)],
+      [at(2026, 2, 18, 6), at(2026, 2, 18, 18, 30)],
+    ]);
+  });
+
+  it('has no Fast on Eid, and the Plan resumes the next day at its usual time', () => {
+    const fasts = fastsBetween(omadAlways, at(2026, 3, 19), at(2026, 3, 21, 19, 30), [], ramadan);
+
+    expect(span(fasts)).toEqual([
+      [at(2026, 3, 19, 6), at(2026, 3, 19, 18, 30)],
+      [at(2026, 3, 20, 20), at(2026, 3, 21, 19)],
+    ]);
+  });
+
+  it('only follows confirmed Ramadan periods', () => {
+    expect(span(fastsBetween(omadAlways, at(2026, 3, 2), at(2026, 3, 3), [], { ...ramadan, periods: [] }))).toEqual(
+      span(fastsBetween(omadAlways, at(2026, 3, 2), at(2026, 3, 3))),
+    );
+  });
+
+  it('keeps the status of a Ramadan Fast when the city, and so Imsak, changes', () => {
+    const skipped = { fastStart: at(2026, 3, 2), status: 'skipped' as const };
+    const elsewhere = { ...ramadan, times: (day: Date) => ({ ...ramadan.times(day), imsak: new Date(ramadan.times(day).imsak.getTime() + 600_000) }) };
+    const [fast] = fastsBetween(omadAlways, at(2026, 3, 2), at(2026, 3, 2, 12), [], elsewhere);
+
+    expect(fast.start).toEqual(at(2026, 3, 2, 6, 10));
+    expect(statusOf(fast, [skipped], at(2026, 3, 4))).toBe('skipped');
+  });
+
+  it('lets a Ramadan Fast be changed, Broken or Skipped like any other', () => {
+    const changed = { plannedStart: at(2026, 3, 2), start: at(2026, 3, 2, 5, 45), end: at(2026, 3, 2, 18, 30) };
+    const [fast] = fastsBetween(omadAlways, at(2026, 3, 2), at(2026, 3, 2, 12), [changed], ramadan);
+
+    expect(fast).toMatchObject({ start: at(2026, 3, 2, 5, 45), ramadan: true });
+    const skipped = { fastStart: at(2026, 3, 2), status: 'skipped' as const };
+    expect(currentState(omadAlways, at(2026, 3, 2, 12), [skipped], [], ramadan)).toMatchObject({
+      kind: 'eating',
+      nextFast: { start: at(2026, 3, 3, 6) },
+    });
   });
 });

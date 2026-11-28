@@ -1,12 +1,12 @@
 import { notificationsBetween, type NotificationSettings } from './notifications';
-import type { Plan, PlanVersion } from './schedule';
+import type { Plan, PlanVersion, RamadanContext } from './schedule';
 
 // Tests run with TZ=Europe/Paris (see jest.global-setup.js).
 const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
 const omad: Plan = { eatingWindowStart: { hour: 19, minute: 0 }, eatingWindowMinutes: 60, days: EVERY_DAY };
 const at = (y: number, mo: number, d: number, h = 0, mi = 0) => new Date(y, mo - 1, d, h, mi);
 const omadAlways: PlanVersion[] = [{ plan: omad, effectiveFrom: at(2000, 1, 1) }];
-const ALL: NotificationSettings = { fastStart: true, fastEnd: true, eatingWindowEnding: true };
+const ALL: NotificationSettings = { fastStart: true, fastEnd: true, eatingWindowEnding: true, suhoor: true, iftar: true, suhoorMinutes: 30 };
 const brief = (list: { kind: string; at: Date }[]) => list.map((n) => [n.kind, n.at]);
 
 describe('notificationsBetween', () => {
@@ -88,5 +88,30 @@ describe('notificationsBetween', () => {
       ['eatingWindowEnding', at(2026, 3, 3, 22, 30)],
       ['fastStart', at(2026, 3, 3, 23)],
     ]);
+  });
+
+  describe('during Ramadan', () => {
+    const ramadan: RamadanContext = {
+      periods: [{ hijriYear: 1447, start: '2026-02-18', days: 30 }],
+      times: (day) => ({
+        imsak: new Date(day.getFullYear(), day.getMonth(), day.getDate(), 6),
+        iftar: new Date(day.getFullYear(), day.getMonth(), day.getDate(), 18, 30),
+      }),
+    };
+
+    it('reminds of the Suhoor before Imsak and announces the Iftar, instead of the Plan notifications', () => {
+      const list = notificationsBetween(omadAlways, at(2026, 3, 2, 8), ALL, 1, [], [], ramadan);
+
+      expect(brief(list)).toEqual([
+        ['iftar', at(2026, 3, 2, 18, 30)],
+        ['suhoor', at(2026, 3, 3, 5, 30)],
+      ]);
+      expect(list.map((n) => n.title)).toEqual(["C'est l'heure de l'Iftar", 'Le Suhoor se termine bientôt']);
+    });
+
+    it('follows the Suhoor delay and the switches of the settings', () => {
+      const list = notificationsBetween(omadAlways, at(2026, 3, 2, 8), { ...ALL, suhoorMinutes: 45, iftar: false }, 1, [], [], ramadan);
+      expect(brief(list)).toEqual([['suhoor', at(2026, 3, 3, 5, 15)]]);
+    });
   });
 });
