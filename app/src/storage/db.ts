@@ -12,6 +12,11 @@ const MIGRATIONS = [
     updated_at INTEGER NOT NULL,
     deleted INTEGER NOT NULL DEFAULT 0
   );`,
+  `CREATE TABLE settings (
+    key TEXT PRIMARY KEY NOT NULL,
+    value TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+  );`,
 ];
 
 let opening: Promise<SQLiteDatabase> | undefined;

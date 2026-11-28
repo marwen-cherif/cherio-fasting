@@ -1,0 +1,67 @@
+import { notificationsBetween, type NotificationSettings } from './notifications';
+import type { Plan, PlanVersion } from './schedule';
+
+// Tests run with TZ=Europe/Paris (see jest.global-setup.js).
+const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
+const omad: Plan = { eatingWindowStart: { hour: 19, minute: 0 }, eatingWindowMinutes: 60, days: EVERY_DAY };
+const at = (y: number, mo: number, d: number, h = 0, mi = 0) => new Date(y, mo - 1, d, h, mi);
+const omadAlways: PlanVersion[] = [{ plan: omad, effectiveFrom: at(2000, 1, 1) }];
+const ALL: NotificationSettings = { fastStart: true, fastEnd: true, eatingWindowEnding: true };
+const brief = (list: { kind: string; at: Date }[]) => list.map((n) => [n.kind, n.at]);
+
+describe('notificationsBetween', () => {
+  it('lists, in order, the end of each Fast, the end of the Eating window soon, and the start of the next Fast', () => {
+    const list = notificationsBetween(omadAlways, at(2026, 3, 3, 8), ALL, 2);
+
+    expect(brief(list)).toEqual([
+      ['fastEnd', at(2026, 3, 3, 19)],
+      ['eatingWindowEnding', at(2026, 3, 3, 19, 30)],
+      ['fastStart', at(2026, 3, 3, 20)],
+      ['fastEnd', at(2026, 3, 4, 19)],
+      ['eatingWindowEnding', at(2026, 3, 4, 19, 30)],
+      ['fastStart', at(2026, 3, 4, 20)],
+    ]);
+  });
+
+  it('gives each notification a French label', () => {
+    const list = notificationsBetween(omadAlways, at(2026, 3, 3, 8), ALL, 1);
+
+    expect(list.map(({ title, body }) => [title, body])).toEqual([
+      ['Fast terminé', "L'Eating window est ouverte."],
+      ["L'Eating window se termine bientôt", 'Le Fast commence à 20:00.'],
+      ['Le Fast commence', 'Fin prévue à 19:00.'],
+    ]);
+  });
+
+  it('leaves out the kinds turned off in the settings', () => {
+    const list = notificationsBetween(omadAlways, at(2026, 3, 3, 8), { ...ALL, fastStart: false, fastEnd: false }, 2);
+
+    expect(list.map((n) => n.kind)).toEqual(['eatingWindowEnding', 'eatingWindowEnding']);
+  });
+
+  it.each([
+    ['summer time', at(2026, 3, 28, 21)], // Europe/Paris: 29 March 2026, 02:00 -> 03:00
+    ['winter time', at(2026, 10, 24, 21)], // Europe/Paris: 25 October 2026, 03:00 -> 02:00
+  ])('keeps wall-clock times across the switch to %s', (_, now) => {
+    const day = now.getDate() + 1;
+    const list = notificationsBetween(omadAlways, now, ALL, 1);
+
+    expect(brief(list)).toEqual([
+      ['fastEnd', at(2026, now.getMonth() + 1, day, 19)],
+      ['eatingWindowEnding', at(2026, now.getMonth() + 1, day, 19, 30)],
+      ['fastStart', at(2026, now.getMonth() + 1, day, 20)],
+    ]);
+  });
+
+  it('never warns about the end of an Eating window during the Fast before it', () => {
+    // OMAD Fast ends 3 March 19:00, then a Plan whose Fasts start at 19:10: a 10-minute Eating window.
+    const shortWindow: Plan = { eatingWindowStart: { hour: 18, minute: 40 }, eatingWindowMinutes: 30, days: EVERY_DAY };
+    const versions = [...omadAlways, { plan: shortWindow, effectiveFrom: at(2026, 3, 3, 19) }];
+    const list = notificationsBetween(versions, at(2026, 3, 3, 8), ALL, 1);
+
+    expect(brief(list).slice(0, 2)).toEqual([
+      ['fastEnd', at(2026, 3, 3, 19)],
+      ['fastStart', at(2026, 3, 3, 19, 10)],
+    ]);
+  });
+});

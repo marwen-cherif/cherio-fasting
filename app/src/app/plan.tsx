@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { PROTOCOLS, type ProtocolId } from '../engine/protocols';
 import { clock, parseClock } from '../format';
+import { rescheduleNotifications } from '../notifications';
 import { savePlan } from '../storage/plans';
 import { usePlanVersions } from '../usePlanVersions';
 
@@ -54,6 +55,7 @@ export default function PlanScreen() {
     setSaving(true);
     try {
       await savePlan(protocol, { eatingWindowStart, eatingWindowMinutes, days });
+      rescheduleNotifications();
       router.back();
     } catch (e) {
       setSaving(false);
