@@ -1,10 +1,11 @@
 // Settings section: the next Ramadan period, proposed from Umm al-Qura, that the user confirms or moves by a day.
 import { useEffect, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, View } from 'react-native';
 import { dateOf, lastDay, nextRamadan, shiftRamadan, type RamadanPeriod, type Shift } from './engine/ramadan';
 import { longDay } from './format';
 import { rescheduleNotifications } from './notifications';
 import { confirmRamadanPeriod, loadRamadanPeriods } from './storage/ramadan';
+import { Button, Chip, Row, space, Text } from './ui';
 
 const SHIFTS: { shift: Shift; label: string }[] = [
   { shift: -1, label: 'Un jour plus tôt' },
@@ -33,7 +34,7 @@ export function RamadanSection() {
 
   if (!loaded) return null;
   const { proposal, confirmed } = loaded;
-  if (!proposal) return <Text style={styles.hint}>Aucune date de Ramadan connue pour les années à venir.</Text>;
+  if (!proposal) return <Text variant="small">Aucune date de Ramadan connue pour les années à venir.</Text>;
 
   // A shift of one day with the proposed length is always allowed: it moves the end by one day too.
   const chosen = shiftRamadan(proposal, shift, days) ?? shiftRamadan(proposal, shift, proposal.days)!;
@@ -51,57 +52,31 @@ export function RamadanSection() {
       Alert.alert("Les dates n'ont pas pu être enregistrées", String(e));
     }
   };
-  const chip = (on: boolean, label: string, onPress: () => void, disabled = false) => (
-    <Pressable
-      key={label}
-      onPress={onPress}
-      disabled={disabled}
-      style={[styles.chip, on && styles.chipOn, disabled && styles.buttonOff]}
-      accessibilityRole="radio"
-      accessibilityState={{ checked: on, disabled }}
-    >
-      <Text style={[styles.chipText, on && styles.chipTextOn]}>{label}</Text>
-    </Pressable>
-  );
-
   return (
-    <View style={styles.section}>
-      <Text style={styles.hint}>
+    <View style={{ gap: space[3] }}>
+      <Text variant="small">
         Ramadan {proposal.hijriYear} proposé d'après le calendrier Umm al-Qura : du {longDay(dateOf(proposal.start))} au{' '}
-        {longDay(dateOf(lastDay(proposal)))} ({proposal.days} jours). Décale le début ou la fin d'un jour pour suivre l'annonce officielle.
+        {longDay(dateOf(lastDay(proposal)))} ({proposal.days} jours). Décale le début ou la fin d'un jour pour suivre l'annonce
+        officielle.
       </Text>
-      <Text style={styles.label}>Début</Text>
-      <View style={styles.row}>{SHIFTS.map((s) => chip(shift === s.shift, s.label, () => pickShift(s.shift)))}</View>
-      <Text style={styles.label}>Durée</Text>
-      <View style={styles.row}>{LENGTHS.map((n) => chip(chosen.days === n, `${n} jours`, () => setDays(n), !shiftRamadan(proposal, shift, n)))}</View>
-      <Text style={styles.summary}>
+      <Text variant="label">Début</Text>
+      <Row>
+        {SHIFTS.map((s) => (
+          <Chip key={s.shift} label={s.label} selected={shift === s.shift} onPress={() => pickShift(s.shift)} role="radio" />
+        ))}
+      </Row>
+      <Text variant="label">Durée</Text>
+      <Row>
+        {/* Only the lengths that move the end by at most one day. */}
+        {LENGTHS.filter((n) => shiftRamadan(proposal, shift, n)).map((n) => (
+          <Chip key={n} label={`${n} jours`} selected={chosen.days === n} onPress={() => setDays(n)} role="radio" />
+        ))}
+      </Row>
+      <Text>
         Du {longDay(dateOf(chosen.start))} au {longDay(dateOf(lastDay(chosen)))}.{' '}
         {confirmed ? (unchanged ? 'Confirmée.' : 'Pas encore enregistrée.') : 'À confirmer.'}
       </Text>
-      <Pressable
-        onPress={confirm}
-        disabled={unchanged}
-        style={[styles.button, unchanged && styles.buttonOff]}
-        accessibilityRole="button"
-        accessibilityState={{ disabled: unchanged }}
-      >
-        <Text style={styles.buttonText}>Confirmer ces dates</Text>
-      </Pressable>
+      <Button label="Confirmer ces dates" variant="secondary" onPress={confirm} disabled={unchanged} />
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  section: { gap: 12 },
-  hint: { fontSize: 14, color: '#555' },
-  label: { fontSize: 14, color: '#555' },
-  summary: { fontSize: 16 },
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { borderWidth: 1, borderColor: '#999', borderRadius: 20, paddingVertical: 8, paddingHorizontal: 14 },
-  chipOn: { backgroundColor: '#222', borderColor: '#222' },
-  chipText: { fontSize: 16, color: '#222' },
-  chipTextOn: { color: '#fff' },
-  button: { backgroundColor: '#222', padding: 16, borderRadius: 12, alignItems: 'center' },
-  buttonOff: { opacity: 0.4 },
-  buttonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
-});
