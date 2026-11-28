@@ -33,6 +33,11 @@
     "owner": "cherifmarwen",
     "updates": {
       "url": "https://u.expo.dev/ad80ad59-564f-49e6-ac36-c79a8b2e9f27"
-    }
+    },
+    "plugins": [
+      "expo-sqlite",
+      "expo-router"
+    ],
+    "scheme": "cheriofasting"
   }
 }
