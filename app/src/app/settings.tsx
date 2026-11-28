@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Alert, StyleSheet, Switch, View } from 'react-native';
+import { AccountSection } from '../AccountSection';
 import { EATING_WINDOW_ENDING_MINUTES, type NotificationKind, type NotificationSettings } from '../engine/notifications';
 import { rescheduleNotifications } from '../notifications';
 import { PermissionsWarning } from '../PermissionsWarning';
@@ -83,6 +84,8 @@ export default function SettingsScreen() {
       </Text>
       <Button variant="secondary" label="Exporter mes données" onPress={backup} />
       <Button variant="secondary" label="Importer une sauvegarde" onPress={restore} />
+
+      <AccountSection />
     </Screen>
   );
 }
