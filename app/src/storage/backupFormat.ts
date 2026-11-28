@@ -1,0 +1,121 @@
+// Backup file format: pure TypeScript, no Expo. Every stored row is exported as is, and an import keeps,
+// record by record, the version with the latest updated_at (a row marked deleted is a version too).
+
+export type Value = string | number | null;
+export type Row = Record<string, Value>;
+export type Tables = Record<string, Row[]>;
+/** A column as `PRAGMA table_info` describes it. */
+export type Column = { name: string; type: string; notnull: boolean; hasDefault: boolean };
+
+type Entity = {
+  table: string;
+  key: string;
+  /** Column that identifies the thing the row is about: only one active row may have each value. */
+  unique?: string;
+  /** Checks what the column types cannot, so an imported row never breaks the app when read. */
+  valid?: (row: Row) => boolean;
+};
+
+const jsonOk = (text: Value) => {
+  try {
+    JSON.parse(String(text));
+    return true;
+  } catch {
+    return false;
+  }
+};
+const isDays = (text: Value) => {
+  if (!jsonOk(text)) return false;
+  const days: unknown = JSON.parse(String(text));
+  return Array.isArray(days) && days.every((d) => Number.isInteger(d) && d >= 0 && d <= 6);
+};
+
+/** Every stored entity. Declare a new one here: export and import pick it up. */
+export const ENTITIES: Entity[] = [
+  { table: 'plan_versions', key: 'id', unique: 'effective_from', valid: (r) => isDays(r.days) },
+  {
+    table: 'fast_statuses',
+    key: 'id',
+    unique: 'fast_start',
+    valid: (r) => r.status === 'skipped' || (r.status === 'broken' && typeof r.broken_at === 'number'),
+  },
+  { table: 'fast_overrides', key: 'id', unique: 'planned_start', valid: (r) => Number(r.end_at) > Number(r.start_at) },
+  { table: 'settings', key: 'key', valid: (r) => jsonOk(r.value) },
+];
+
+const FORMAT = 'cherio-fasting';
+const VERSION = 1;
+
+export function toBackupJson(tables: Tables, now: Date): string {
+  return JSON.stringify({ format: FORMAT, version: VERSION, exportedAt: now.toISOString(), tables });
+}
+
+const newest = (a: Row, b: Row) => (Number(b.updated_at) > Number(a.updated_at) ? b : a);
+
+/** The latest row for each value of `column`. */
+function latestBy(rows: Iterable<Row>, column: string): Map<Value, Row> {
+  const out = new Map<Value, Row>();
+  for (const r of rows) {
+    const other = out.get(r[column]);
+    out.set(r[column], other ? newest(other, r) : r);
+  }
+  return out;
+}
+
+/**
+ * The rows to write so the store holds, for each record, its latest version. Where an entity allows only
+ * one active row per thing (one status per Fast), the older active ones are marked deleted at `now`.
+ */
+export function rowsToWrite(current: Tables, incoming: Tables, now: Date): Tables {
+  return Object.fromEntries(
+    ENTITIES.map(({ table, key, unique }) => {
+      const stored = latestBy(current[table] ?? [], key);
+      const writes = new Map(
+        [...latestBy(incoming[table] ?? [], key)].filter(([k, r]) => !stored.has(k) || newest(stored.get(k)!, r) === r),
+      );
+      if (unique) {
+        // `deleted` may be missing from an imported row: the column then defaults to 0.
+        const active = [...new Map([...stored, ...writes]).values()].filter((r) => !r.deleted);
+        const winners = new Set(latestBy(active, unique).values());
+        for (const r of active) if (!winners.has(r)) writes.set(r[key], { ...r, deleted: 1, updated_at: now.getTime() });
+      }
+      return [table, [...writes.values()]];
+    }),
+  );
+}
+
+const typeOk = (value: Value, column: Column) =>
+  value === null ? !column.notnull : column.type === 'INTEGER' ? Number.isInteger(value) : typeof value === 'string';
+
+/** `columns` describes each table: a row is refused unless it fits the schema exactly. */
+export function parseBackup(text: string, columns: Record<string, Column[]>): { tables: Tables } | { error: string } {
+  let file: unknown;
+  try {
+    file = JSON.parse(text);
+  } catch {
+    return { error: "Ce fichier n'est pas un JSON valide." };
+  }
+  if (!isObject(file) || file.format !== FORMAT || !isObject(file.tables)) {
+    return { error: "Ce fichier n'est pas une sauvegarde Cherio Fasting." };
+  }
+  if (file.version !== VERSION) {
+    return { error: `Cette sauvegarde est en version ${String(file.version)}, cette app ne lit que la version ${VERSION}.` };
+  }
+  const tables: Tables = {};
+  for (const [table, rows] of Object.entries(file.tables)) {
+    const entity = ENTITIES.find((e) => e.table === table);
+    const schema = columns[table];
+    if (!entity || !schema || !Array.isArray(rows)) return { error: `Contenu inconnu dans la sauvegarde : ${table}.` };
+    const fits = (row: unknown): row is Row =>
+      isObject(row) &&
+      Object.keys(row).every((c) => schema.some((s) => s.name === c)) &&
+      schema.every((s) => (s.name in row ? typeOk(row[s.name] as Value, s) : !s.notnull || s.hasDefault)) &&
+      typeof row.updated_at === 'number' &&
+      (entity.valid?.(row as Row) ?? true);
+    if (!rows.every(fits)) return { error: `Un enregistrement de ${table} est mal formé.` };
+    tables[table] = rows;
+  }
+  return { tables };
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

@@ -1,0 +1,118 @@
+import { parseBackup, rowsToWrite, toBackupJson, type Column, type Tables } from './backupFormat';
+
+// The schema of storage/db.ts, as PRAGMA table_info gives it.
+const col = (name: string, type: 'INTEGER' | 'TEXT', notnull = true, hasDefault = false): Column => ({ name, type, notnull, hasDefault });
+const COLUMNS = {
+  plan_versions: [
+    col('id', 'TEXT'),
+    col('protocol', 'TEXT'),
+    col('eating_window_start_minutes', 'INTEGER'),
+    col('eating_window_minutes', 'INTEGER'),
+    col('days', 'TEXT'),
+    col('effective_from', 'INTEGER'),
+    col('updated_at', 'INTEGER'),
+    col('deleted', 'INTEGER', true, true),
+  ],
+  settings: [col('key', 'TEXT'), col('value', 'TEXT'), col('updated_at', 'INTEGER')],
+  fast_statuses: [
+    col('id', 'TEXT'),
+    col('fast_start', 'INTEGER'),
+    col('status', 'TEXT'),
+    col('broken_at', 'INTEGER', false),
+    col('updated_at', 'INTEGER'),
+    col('deleted', 'INTEGER', true, true),
+  ],
+  fast_overrides: [
+    col('id', 'TEXT'),
+    col('planned_start', 'INTEGER'),
+    col('start_at', 'INTEGER'),
+    col('end_at', 'INTEGER'),
+    col('updated_at', 'INTEGER'),
+    col('deleted', 'INTEGER', true, true),
+  ],
+};
+const plan = {
+  id: 'p1',
+  protocol: 'omad',
+  eating_window_start_minutes: 1140,
+  eating_window_minutes: 60,
+  days: '[1,2]',
+  effective_from: 100,
+  updated_at: 100,
+  deleted: 0,
+};
+const status = { id: 's1', fast_start: 200, status: 'broken', broken_at: 250, updated_at: 300, deleted: 0 };
+const DATA: Tables = {
+  plan_versions: [plan],
+  fast_statuses: [status],
+  fast_overrides: [{ id: 'o1', planned_start: 200, start_at: 210, end_at: 400, updated_at: 300, deleted: 1 }],
+  settings: [{ key: 'notifications.fastEnd', value: 'false', updated_at: 50 }],
+};
+const EMPTY: Tables = { plan_versions: [], fast_statuses: [], fast_overrides: [], settings: [] };
+const NOW = new Date(1000);
+const file = (tables: object, version = 1) => JSON.stringify({ format: 'cherio-fasting', version, tables });
+
+describe('backup', () => {
+  it('gives back exactly the same data after an export then an import into an empty app', () => {
+    const parsed = parseBackup(toBackupJson(DATA, new Date(0)), COLUMNS);
+
+    expect(parsed).toEqual({ tables: DATA });
+    if ('tables' in parsed) expect(rowsToWrite(EMPTY, parsed.tables, NOW)).toEqual(DATA);
+  });
+
+  it('keeps, record by record, the version with the latest updated_at', () => {
+    const storedDeletion = { ...status, status: 'skipped', updated_at: 500, deleted: 1 };
+    const incoming = { ...EMPTY, settings: [{ key: 'notifications.fastEnd', value: 'true', updated_at: 60 }], fast_statuses: [status] };
+
+    // s1 is older than the deletion already stored: the deletion stays.
+    expect(rowsToWrite({ ...EMPTY, fast_statuses: [storedDeletion], settings: DATA.settings }, incoming, NOW)).toEqual({
+      ...EMPTY,
+      settings: [{ key: 'notifications.fastEnd', value: 'true', updated_at: 60 }],
+    });
+  });
+
+  it('keeps the stored row when both have the same updated_at', () => {
+    expect(rowsToWrite(DATA, { ...EMPTY, plan_versions: [{ ...plan, protocol: '16:8' }] }, NOW).plan_versions).toEqual([]);
+  });
+
+  it('applies a newer deletion from the file', () => {
+    const deleted = { ...plan, updated_at: 900, deleted: 1 };
+    expect(rowsToWrite(DATA, { ...EMPTY, plan_versions: [deleted] }, NOW).plan_versions).toEqual([deleted]);
+  });
+
+  it('takes the latest version when the file has the same record twice', () => {
+    const newer = { ...plan, protocol: '16:8', updated_at: 200 };
+    expect(rowsToWrite(EMPTY, { ...EMPTY, plan_versions: [newer, plan] }, NOW).plan_versions).toEqual([newer]);
+  });
+
+  it('leaves one active status per Fast: the older one is marked deleted', () => {
+    const other = { ...status, id: 's2', status: 'skipped', broken_at: null, updated_at: 400 };
+
+    expect(rowsToWrite({ ...EMPTY, fast_statuses: [status] }, { ...EMPTY, fast_statuses: [other] }, NOW).fast_statuses).toEqual([
+      other,
+      { ...status, deleted: 1, updated_at: 1000 },
+    ]);
+  });
+
+  it('reads a file without an entity declared later as having none of it', () => {
+    expect(parseBackup(file({ plan_versions: [plan] }), COLUMNS)).toEqual({ tables: { plan_versions: [plan] } });
+  });
+
+  it.each([
+    ['not JSON', '{oops', "Ce fichier n'est pas un JSON valide."],
+    ['another file', JSON.stringify({ hello: 1 }), "Ce fichier n'est pas une sauvegarde Cherio Fasting."],
+    ['an unknown version', file({}, 2), 'Cette sauvegarde est en version 2, cette app ne lit que la version 1.'],
+    ['an unknown entity', file({ users: [] }), 'Contenu inconnu dans la sauvegarde : users.'],
+    ['an unknown column', file({ settings: [{ key: 'k', value: '1', updated_at: 1, 'x); DROP TABLE settings; --': 1 }] }), 'settings'],
+    ['a row without updated_at', file({ settings: [{ key: 'k', value: '1' }] }), 'settings'],
+    ['text in a date column', file({ plan_versions: [{ ...plan, effective_from: 'abc' }] }), 'plan_versions'],
+    ['a missing required column', file({ plan_versions: [{ id: 'p1', updated_at: 1 }] }), 'plan_versions'],
+    ['unreadable days', file({ plan_versions: [{ ...plan, days: 'x' }] }), 'plan_versions'],
+    ['an unknown status', file({ fast_statuses: [{ ...status, status: 'foo' }] }), 'fast_statuses'],
+    ['a Broken without its time', file({ fast_statuses: [{ ...status, broken_at: null }] }), 'fast_statuses'],
+    ['a setting that is not JSON', file({ settings: [{ key: 'k', value: 'oops', updated_at: 1 }] }), 'settings'],
+  ])('refuses %s with a clear message', (_, text, error) => {
+    const message = error.includes(' ') ? error : `Un enregistrement de ${error} est mal formé.`;
+    expect(parseBackup(text, COLUMNS)).toEqual({ error: message });
+  });
+});
