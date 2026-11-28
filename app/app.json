@@ -40,7 +40,8 @@
     "plugins": [
       "expo-sqlite",
       "expo-router",
-      "expo-notifications"
+      "expo-notifications",
+      "expo-sharing"
     ],
     "scheme": "cheriofasting"
   }
