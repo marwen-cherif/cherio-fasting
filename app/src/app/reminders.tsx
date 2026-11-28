@@ -1,10 +1,12 @@
 import { Link, router } from 'expo-router';
 import { Alert, Pressable, StyleSheet, Switch, View } from 'react-native';
+import { ramadanPeriodOn } from '../engine/ramadan';
 import type { Reminder } from '../engine/reminders';
 import { clock, hours } from '../format';
 import { rescheduleNotifications } from '../notifications';
+import { loadRamadanContext } from '../storage/ramadan';
 import { loadReminders, saveReminder } from '../storage/reminders';
-import { Button, Loading, Screen, space, Text, touchMin, useColors } from '../ui';
+import { Button, Card, Loading, Screen, space, Text, touchMin, useColors } from '../ui';
 import { useStored } from '../useStored';
 
 const summary = (r: Reminder) =>
@@ -15,6 +17,8 @@ const summary = (r: Reminder) =>
 /** The Reminders, with a switch to pause each one. */
 export default function RemindersScreen() {
   const [reminders, reload] = useStored(loadReminders);
+  // Same condition as the notifications: a confirmed period and a position to compute Imsak and Iftar.
+  const [ramadan] = useStored(loadRamadanContext);
   const c = useColors();
   if (!reminders) return <Loading />;
 
@@ -30,6 +34,12 @@ export default function RemindersScreen() {
 
   return (
     <Screen scroll>
+      {ramadan && ramadanPeriodOn(ramadan.periods, new Date()) && (
+        <Card>
+          <Text variant="strong">Mode Ramadan actif</Text>
+          <Text variant="small">Les Reminders « pendant le Fast » sonnent entre l'Iftar et le Suhoor, jusqu'à l'Eid.</Text>
+        </Card>
+      )}
       {reminders.length === 0 && <Text variant="small">Aucun Reminder pour le moment.</Text>}
       {reminders.map((r) => (
         <View key={r.id} style={styles.row}>
