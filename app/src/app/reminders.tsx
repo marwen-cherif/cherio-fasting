@@ -17,7 +17,7 @@ const summary = (r: Reminder) =>
 /** The Reminders, with a switch to pause each one. */
 export default function RemindersScreen() {
   const [reminders, reload] = useStored(loadReminders);
-  // Same condition as the notifications: a confirmed period and a position to compute Imsak and Iftar.
+  // `null` without a position: the notifications then follow the Plan, so the screen says nothing.
   const [ramadan] = useStored(loadRamadanContext);
   const c = useColors();
   if (!reminders) return <Loading />;
@@ -36,8 +36,10 @@ export default function RemindersScreen() {
     <Screen scroll>
       {ramadan && ramadanPeriodOn(ramadan.periods, new Date()) && (
         <Card>
-          <Text variant="strong">Mode Ramadan actif</Text>
-          <Text variant="small">Les Reminders « pendant le Fast » sonnent entre l'Iftar et le Suhoor, jusqu'à l'Eid.</Text>
+          <Text variant="strong" style={{ color: c.ramadan }}>
+            Mode Ramadan actif
+          </Text>
+          <Text variant="small">Les Reminders « pendant le Fast » sonnent entre l'Iftar et le Suhoor.</Text>
         </Card>
       )}
       {reminders.length === 0 && <Text variant="small">Aucun Reminder pour le moment.</Text>}

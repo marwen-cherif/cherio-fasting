@@ -95,6 +95,14 @@ describe('reminderNotifications', () => {
       expect(times(reminderNotifications([noon], omadAlways, at(2026, 3, 2, 8), 1, [], [], ramadan))).toEqual([at(2026, 3, 2, 23)]);
     });
 
+    it('rings the Fast Reminders on the night of the first Suhoor, before day 1', () => {
+      // The last Plan Fast ends on 17 February at 19:00 (the Plan is paused from 18 February), Imsak on day 1 at 06:00.
+      expect(times(reminderNotifications([noon], omadAlways, at(2026, 2, 17, 8), 1, [], [], ramadan))).toEqual([at(2026, 2, 17, 12), at(2026, 2, 17, 23)]);
+      // Fasts on Mondays only: the last Plan Fast ends on Monday 16 February, but the night starts at the eve's Iftar.
+      const mondays: PlanVersion[] = [{ plan: { ...omad, days: [1] }, effectiveFrom: at(2000, 1, 1) }];
+      expect(times(reminderNotifications([noon], mondays, at(2026, 2, 17, 0), 1, [], [], ramadan))).toEqual([at(2026, 2, 17, 23)]);
+    });
+
     it('keeps the Eating window Reminders on the night from Iftar to Imsak', () => {
       expect(times(reminderNotifications([snack], omadAlways, at(2026, 3, 2, 8), 1, [], [], ramadan))).toEqual([at(2026, 3, 2, 22)]);
     });
