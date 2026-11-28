@@ -24,6 +24,15 @@
     },
     "runtimeVersion": {
       "policy": "appVersion"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "ad80ad59-564f-49e6-ac36-c79a8b2e9f27"
+      }
+    },
+    "owner": "cherifmarwen",
+    "updates": {
+      "url": "https://u.expo.dev/ad80ad59-564f-49e6-ac36-c79a8b2e9f27"
     }
   }
 }
