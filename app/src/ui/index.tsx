@@ -24,7 +24,7 @@ export { radius, space, statusColors, touchMin, type, useColors } from './theme'
 export function Screen({ children, scroll, centered }: { children: ReactNode; scroll?: boolean; centered?: boolean }) {
   const c = useColors();
   const style = [styles.screen, centered && styles.centered, { backgroundColor: c.background }];
-  return scroll ? <ScrollView contentContainerStyle={style}>{children}</ScrollView> : <View style={[style, styles.fill]}>{children}</View>;
+  return scroll ? <ScrollView contentContainerStyle={style} keyboardShouldPersistTaps="handled">{children}</ScrollView> : <View style={[style, styles.fill]}>{children}</View>;
 }
 
 /** Shown while a screen loads its data. */

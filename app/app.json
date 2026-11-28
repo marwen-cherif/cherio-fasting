@@ -45,7 +45,13 @@
       "@react-native-community/datetimepicker",
       "expo-system-ui",
       "expo-secure-store",
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Cherio Fasting utilise ta position pour calculer les horaires de l'Imsak et du maghrib."
+        }
+      ]
     ],
     "scheme": "cheriofasting"
   }
