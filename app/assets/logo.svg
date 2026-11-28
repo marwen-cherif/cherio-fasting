@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Cherio Fasting, "Le bol au couchant" : le soleil se couche dans le bol (Iftar / repas du jour) ;
+       les rayons se lisent aussi comme la vapeur du plat.
+       Palettes (docs/adr/0003-design-system-maison.md) :
+         clair      fond #f7f5f0  bol #2f6b4f  soleil #9a5224   (ce fichier)
+         sombre     fond #121412  bol #7fc29b  soleil #e8a372
+         fond plein fond #2f6b4f  bol #f7f5f0  soleil #e8a372
+         monochrome une seule encre pour #bowl et #sun, sans fond
+       Chaque groupe porte fill ET stroke : changer les deux (le stroke arrondit les angles).
+       Le motif occupe x 20..80, y 12..90 : le réduire à ~70 % pour l'avant-plan de l'icône adaptative Android. -->
+  <rect id="background" width="100" height="100" fill="#f7f5f0"/>
+  <g transform="translate(0,3)">
+    <g id="sun" fill="#9a5224" stroke="#9a5224" stroke-linejoin="round">
+      <path stroke-width="6" d="M39,35 A11,11 0 0 1 61,35 Z"/>
+      <g stroke="none">
+        <rect x="47.75" y="9" width="4.5" height="8" rx="2.25" transform="rotate(-40 50 36)"/>
+        <rect x="47.75" y="9" width="4.5" height="8" rx="2.25"/>
+        <rect x="47.75" y="9" width="4.5" height="8" rx="2.25" transform="rotate(40 50 36)"/>
+      </g>
+    </g>
+    <g id="bowl" fill="#2f6b4f" stroke="#2f6b4f" stroke-linejoin="round">
+      <path stroke-width="6" d="M23,48 H77 A27,27 0 0 1 23,48 Z"/>
+      <rect stroke="none" x="38" y="81" width="24" height="5.5" rx="2.75"/>
+    </g>
+  </g>
+</svg>
