@@ -1,4 +1,4 @@
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use axum::extract::{FromRequestParts, State};
@@ -8,6 +8,7 @@ use jsonwebtoken::jwk::JwkSet;
 use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode, decode_header};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
+use tokio::sync::Mutex;
 
 pub struct Config {
     /// Zitadel instance URL, e.g. `https://my-instance.zitadel.cloud`. Must equal the token's `iss`.
@@ -27,7 +28,10 @@ pub async fn app(config: Config, db: PgPool) -> Result<Router, sqlx::migrate::Mi
             .timeout(Duration::from_secs(5))
             .build()
             .expect("HTTP client"),
-        cache: RwLock::new((JwkSet { keys: vec![] }, None)),
+        cache: Mutex::new(JwksCache {
+            keys: JwkSet { keys: vec![] },
+            fetched_at: None,
+        }),
     };
     let state = AppState {
         config: Arc::new(config),
@@ -98,47 +102,42 @@ impl FromRequestParts<AppState> for User {
 
 /// Zitadel's public keys, cached. Zitadel rotates them without notice, so an unknown `kid`
 /// triggers a refetch, at most once per `REFRESH_EVERY` so bad tokens cannot flood Zitadel.
+/// The lock is held during the fetch: concurrent requests wait for it instead of failing.
 struct Jwks {
     url: String,
     http: reqwest::Client,
-    cache: RwLock<(JwkSet, Option<Instant>)>,
+    cache: Mutex<JwksCache>,
+}
+
+struct JwksCache {
+    keys: JwkSet,
+    fetched_at: Option<Instant>,
 }
 
 const REFRESH_EVERY: Duration = Duration::from_secs(30);
 
 impl Jwks {
     async fn key(&self, kid: &str) -> Option<DecodingKey> {
-        if let Some(key) = self.find(kid) {
-            return Some(key);
+        let mut cache = self.cache.lock().await;
+        if let Some(jwk) = cache.keys.find(kid) {
+            return DecodingKey::from_jwk(jwk).ok();
         }
+        if cache
+            .fetched_at
+            .is_some_and(|at| at.elapsed() < REFRESH_EVERY)
         {
-            let mut cache = self.cache.write().unwrap();
-            if cache.1.is_some_and(|at| at.elapsed() < REFRESH_EVERY) {
-                return None;
-            }
-            cache.1 = Some(Instant::now());
+            return None;
         }
-        let keys: JwkSet = self
-            .http
-            .get(&self.url)
-            .send()
-            .await
-            .ok()?
-            .error_for_status()
-            .ok()?
-            .json()
-            .await
-            .ok()?;
-        self.cache.write().unwrap().0 = keys;
-        self.find(kid)
-    }
-
-    fn find(&self, kid: &str) -> Option<DecodingKey> {
-        self.cache
-            .read()
-            .unwrap()
-            .0
+        cache.fetched_at = Some(Instant::now());
+        cache.keys = self.fetch().await?;
+        cache
+            .keys
             .find(kid)
             .and_then(|jwk| DecodingKey::from_jwk(jwk).ok())
+    }
+
+    async fn fetch(&self) -> Option<JwkSet> {
+        let res = self.http.get(&self.url).send().await.ok()?;
+        res.error_for_status().ok()?.json().await.ok()
     }
 }

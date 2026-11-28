@@ -12,7 +12,8 @@ const CLIENT_ID = process.env.EXPO_PUBLIC_ZITADEL_CLIENT_ID;
 const API_URL = process.env.EXPO_PUBLIC_API_URL;
 
 const REFRESH_TOKEN_KEY = 'zitadelRefreshToken';
-const redirectUri = AuthSession.makeRedirectUri({ scheme: 'cheriofasting', path: 'auth' });
+// The scheme comes from app.json.
+const redirectUri = AuthSession.makeRedirectUri({ path: 'auth' });
 
 /** « Compte » in the settings: one-time Zitadel sign-in. Nothing else in the app depends on it. */
 export function AccountSection() {
@@ -52,10 +53,10 @@ function SignIn({ issuer, clientId, apiUrl }: { issuer: string; clientId: string
         { clientId, code: result.params.code, redirectUri, extraParams: { code_verifier: request.codeVerifier } },
         discovery,
       );
+      if (!tokens.refreshToken) throw new Error("Zitadel n'a pas rendu de refresh token (scope offline_access)");
       const res = await fetch(`${apiUrl}/me`, { headers: { Authorization: `Bearer ${tokens.accessToken}` } });
       if (res.status === 403) return Alert.alert('Compte refusé', "Ce compte n'est pas autorisé sur le serveur.");
       if (!res.ok) throw new Error(`le serveur a répondu ${res.status}`);
-      if (!tokens.refreshToken) throw new Error("Zitadel n'a pas rendu de refresh token (scope offline_access)");
       await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, tokens.refreshToken);
       setConnected(true);
     } catch (e) {
@@ -67,11 +68,12 @@ function SignIn({ issuer, clientId, apiUrl }: { issuer: string; clientId: string
 
   if (connected === undefined) return null;
   if (connected) return <Text style={styles.label}>Connecté</Text>;
+  const disabled = !request || !discovery || busy;
   return (
     <Pressable
       onPress={signIn}
-      disabled={!request || !discovery || busy}
-      style={[styles.button, (!request || !discovery || busy) && styles.disabled]}
+      disabled={disabled}
+      style={[styles.button, disabled && styles.disabled]}
       accessibilityRole="button"
     >
       <Text style={styles.buttonText}>{busy ? 'Connexion…' : 'Se connecter'}</Text>

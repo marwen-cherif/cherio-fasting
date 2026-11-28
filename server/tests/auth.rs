@@ -32,6 +32,7 @@ fn test_key() -> &'static TestKey {
     KEY.get_or_init(new_key)
 }
 
+/// A second key published nowhere, under the same `kid`: its signatures must not verify.
 fn other_key() -> &'static TestKey {
     static KEY: OnceLock<TestKey> = OnceLock::new();
     KEY.get_or_init(new_key)
