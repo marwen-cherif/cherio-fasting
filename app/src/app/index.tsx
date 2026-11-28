@@ -83,6 +83,9 @@ export default function Home() {
       <Link href="/history" style={styles.link}>
         Historique
       </Link>
+      <Link href="/reminders" style={styles.link}>
+        Reminders
+      </Link>
       <Link href="/settings" style={styles.link}>
         Réglages
       </Link>

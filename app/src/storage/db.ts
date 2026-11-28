@@ -33,6 +33,16 @@ const MIGRATIONS = [
     updated_at INTEGER NOT NULL,
     deleted INTEGER NOT NULL DEFAULT 0
   );`,
+  `CREATE TABLE reminders (
+    id TEXT PRIMARY KEY NOT NULL,
+    label TEXT NOT NULL,
+    period TEXT NOT NULL,
+    paused INTEGER NOT NULL,
+    every_minutes INTEGER,
+    times TEXT,
+    updated_at INTEGER NOT NULL,
+    deleted INTEGER NOT NULL DEFAULT 0
+  );`,
 ];
 
 let opening: Promise<SQLiteDatabase> | undefined;

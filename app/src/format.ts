@@ -6,6 +6,9 @@ export const duration = (ms: number) => {
   return `${Math.floor(s / 3600)}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`;
 };
 
+/** 90 → "1,5" (hours, French decimal comma) */
+export const hours = (minutes: number) => String(Math.round((minutes / 60) * 100) / 100).replace('.', ',');
+
 /** 19:00 */
 export const clock = (d: { getHours(): number; getMinutes(): number } | { hour: number; minute: number }) =>
   'hour' in d ? `${pad(d.hour)}:${pad(d.minute)}` : `${pad(d.getHours())}:${pad(d.getMinutes())}`;

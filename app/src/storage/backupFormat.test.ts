@@ -30,6 +30,16 @@ const COLUMNS = {
     col('updated_at', 'INTEGER'),
     col('deleted', 'INTEGER', true, true),
   ],
+  reminders: [
+    col('id', 'TEXT'),
+    col('label', 'TEXT'),
+    col('period', 'TEXT'),
+    col('paused', 'INTEGER'),
+    col('every_minutes', 'INTEGER', false),
+    col('times', 'TEXT', false),
+    col('updated_at', 'INTEGER'),
+    col('deleted', 'INTEGER', true, true),
+  ],
 };
 const plan = {
   id: 'p1',
@@ -47,8 +57,12 @@ const DATA: Tables = {
   fast_statuses: [status],
   fast_overrides: [{ id: 'o1', planned_start: 200, start_at: 210, end_at: 400, updated_at: 300, deleted: 1 }],
   settings: [{ key: 'notifications.fastEnd', value: 'false', updated_at: 50 }],
+  reminders: [
+    { id: 'r1', label: "Boire de l'eau", period: 'fast', paused: 0, every_minutes: 120, times: null, updated_at: 70, deleted: 0 },
+    { id: 'r2', label: 'Thé', period: 'eating', paused: 1, every_minutes: null, times: '[1170]', updated_at: 80, deleted: 0 },
+  ],
 };
-const EMPTY: Tables = { plan_versions: [], fast_statuses: [], fast_overrides: [], settings: [] };
+const EMPTY: Tables = { plan_versions: [], fast_statuses: [], fast_overrides: [], settings: [], reminders: [] };
 const NOW = new Date(1000);
 const file = (tables: object, version = 1) => JSON.stringify({ format: 'cherio-fasting', version, tables });
 
@@ -110,6 +124,7 @@ describe('backup', () => {
     ['unreadable days', file({ plan_versions: [{ ...plan, days: 'x' }] }), 'plan_versions'],
     ['an unknown status', file({ fast_statuses: [{ ...status, status: 'foo' }] }), 'fast_statuses'],
     ['a Broken without its time', file({ fast_statuses: [{ ...status, broken_at: null }] }), 'fast_statuses'],
+    ['a Reminder with no frequency', file({ reminders: [{ ...DATA.reminders[0], every_minutes: null }] }), 'reminders'],
     ['a setting that is not JSON', file({ settings: [{ key: 'k', value: 'oops', updated_at: 1 }] }), 'settings'],
   ])('refuses %s with a clear message', (_, text, error) => {
     const message = error.includes(' ') ? error : `Un enregistrement de ${error} est mal formé.`;
