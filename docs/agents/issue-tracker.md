@@ -1,6 +1,6 @@
 # Issue tracker: GitHub
 
-Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all operations.
+Issues for this repo live as GitHub issues. Use the `gh` CLI for all operations.
 
 ## Conventions
 
@@ -13,6 +13,18 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 - **Close**: `gh issue close <number> --comment "..."`
 
 Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
+
+## Specs live in OpenSpec
+
+An issue is the tracking surface; the **specification** lives in OpenSpec (`openspec/changes/<change-name>/`), written by `/feature`. Never publish a spec body in an issue: `/to-spec` and `/to-tickets` are not used in this repo.
+
+## Issue ↔ change link
+
+An issue carried by an OpenSpec change is linked on both sides:
+
+- **In the change**: the first line of `proposal.md` is `Issues : #12, #18`, every issue the change carries.
+- **On the issue**: the label `change:<change-name>`, cut to 50 characters. Create it on first use with `gh label create "change:<name>" --force --color c5def5 --description "Carried by the OpenSpec change <name>"`, then `gh issue edit <n> --add-label "change:<name>"`.
+- **In the pull request**: `Closes #n` for every issue of the `Issues :` line.
 
 ## Pull requests as a triage surface
 

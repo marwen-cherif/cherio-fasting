@@ -1,0 +1,13 @@
+{
+  "extraKnownMarketplaces": {
+    "cherio": {
+      "source": {
+        "source": "github",
+        "repo": "marwen-cherif/cherio-workflow"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "cherio-workflow@cherio": true
+  }
+}
