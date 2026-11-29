@@ -1,4 +1,4 @@
-import { parseBackup, rowsToWrite, toBackupJson, type Column, type Tables } from './backupFormat';
+import { changesToPush, changesToTables, parseBackup, rowsToWrite, toBackupJson, type Column, type Tables } from './backupFormat';
 
 // The schema of storage/db.ts, as PRAGMA table_info gives it.
 const col = (name: string, type: 'INTEGER' | 'TEXT', notnull = true, hasDefault = false): Column => ({ name, type, notnull, hasDefault });
@@ -150,5 +150,46 @@ describe('backup', () => {
   ])('refuses %s with a clear message', (_, text, error) => {
     const message = error.includes(' ') ? error : `Un enregistrement de ${error} est mal formé.`;
     expect(parseBackup(text, COLUMNS)).toEqual({ error: message });
+  });
+
+  describe('sync', () => {
+    it('pushes the rows written since the last push, never the local sync state, in batches', () => {
+      const tables = {
+        ...DATA,
+        settings: [...DATA.settings, { key: 'sync.cursor', value: '12', updated_at: 999 }],
+      };
+
+      expect(changesToPush(tables, 70, 2)).toEqual([
+        [
+          { entity: 'plan_versions', row: plan },
+          { entity: 'fast_statuses', row: status },
+        ],
+        [
+          { entity: 'fast_overrides', row: DATA.fast_overrides[0] },
+          // Written at the very moment of the last push: it may have been read just before, so it goes again.
+          { entity: 'reminders', row: DATA.reminders[0] },
+        ],
+        [
+          { entity: 'reminders', row: DATA.reminders[1] },
+          { entity: 'ramadan_periods', row: DATA.ramadan_periods[0] },
+        ],
+      ]);
+      expect(changesToPush(tables, 301)).toEqual([]);
+    });
+
+    it('checks what the server sends with the same rules as a backup file', () => {
+      const changes = [
+        { entity: 'reminders', row: DATA.reminders[0] },
+        { entity: 'settings', row: DATA.settings[0] },
+      ];
+      expect(changesToTables(changes, COLUMNS)).toEqual({ tables: { reminders: [DATA.reminders[0]], settings: DATA.settings } });
+      expect(changesToTables([{ entity: 'users', row: {} }], COLUMNS)).toEqual({ error: 'Contenu inconnu dans la sauvegarde : users.' });
+      expect(changesToTables([{ entity: 'settings', row: { key: 'k', value: 'oops', updated_at: 1 } }], COLUMNS)).toEqual({
+        error: 'Un enregistrement de settings est mal formé.',
+      });
+      expect(changesToTables([{ entity: 'settings', row: { key: 'sync.cursor', value: '1', updated_at: 1 } }], COLUMNS)).toEqual({
+        tables: { settings: [] },
+      });
+    });
   });
 });

@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { askForNotificationsOnce, rescheduleNotifications } from '../notifications';
+import { useBackgroundSync } from '../sync';
 import { useColors } from '../ui';
 
 export default function RootLayout() {
@@ -12,6 +13,7 @@ export default function RootLayout() {
     const sub = AppState.addEventListener('change', (s) => s === 'active' && rescheduleNotifications());
     return () => sub.remove();
   }, []);
+  useBackgroundSync();
   const c = useColors();
 
   return (

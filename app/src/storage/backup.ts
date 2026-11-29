@@ -1,28 +1,10 @@
-// Thin adapter: reads and writes the backup file and the SQLite tables. The format and the merge are in
-// backupFormat.ts.
+// Thin adapter: the backup file, on top of the stored records (records.ts, backupFormat.ts).
 import * as DocumentPicker from 'expo-document-picker';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
-import { ENTITIES, parseBackup, rowsToWrite, toBackupJson, type Column, type Row, type Tables } from './backupFormat';
-import { db } from './db';
-
-/** One query per declared entity, as an object keyed by table. */
-async function perTable<T>(query: (table: string) => string, map: (rows: any[]) => T): Promise<Record<string, T>> {
-  const database = await db();
-  const entries = await Promise.all(
-    ENTITIES.map(async ({ table }) => [table, map(await database.getAllAsync(query(table)))] as const),
-  );
-  return Object.fromEntries(entries);
-}
-
-const readTables = (): Promise<Tables> => perTable((t) => `SELECT * FROM ${t}`, (rows: Row[]) => rows);
-
-const schema = (): Promise<Record<string, Column[]>> =>
-  perTable(
-    (t) => `PRAGMA table_info(${t})`,
-    (cols: { name: string; type: string; notnull: number; dflt_value: string | null }[]) =>
-      cols.map((c) => ({ name: c.name, type: c.type, notnull: c.notnull === 1, hasDefault: c.dflt_value !== null })),
-  );
+import { parseBackup, toBackupJson } from './backupFormat';
+import { mergeTables, readTables, schema } from './records';
+import { saveSyncState } from './settings';
 
 /** Writes every stored row to a JSON file and opens the share sheet to save it anywhere. */
 export async function exportBackup(now = new Date()): Promise<void> {
@@ -43,21 +25,8 @@ export async function importBackup(now = new Date()): Promise<ImportResult> {
   const parsed = parseBackup(await new File(picked.assets[0].uri).text(), await schema());
   if ('error' in parsed) return parsed;
 
-  const database = await db();
-  let written = 0;
-  await database.withTransactionAsync(async () => {
-    const writes = rowsToWrite(await readTables(), parsed.tables, now);
-    for (const [table, rows] of Object.entries(writes)) {
-      for (const row of rows) {
-        // Table and column names were checked against the schema by parseBackup.
-        const names = Object.keys(row);
-        await database.runAsync(
-          `INSERT OR REPLACE INTO ${table} (${names.join(', ')}) VALUES (${names.map(() => '?').join(', ')})`,
-          names.map((n) => row[n]),
-        );
-        written++;
-      }
-    }
-  });
+  const written = await mergeTables(parsed.tables, now);
+  // The imported rows may be older than the last push: send them all to the server again.
+  await saveSyncState({ pushedUpTo: 0 });
   return { written };
 }

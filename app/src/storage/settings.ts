@@ -82,6 +82,42 @@ export async function savePlace(place: Place): Promise<void> {
 
 export const MAX_IMSAK_OFFSET_MINUTES = 60;
 
+/** This phone's sync with the server: never exported nor synced itself (`sync.` keys, isLocalOnly). */
+export type SyncState = {
+  /** The server's database the cursor belongs to (see /sync/pull). */
+  server?: string;
+  cursor: number;
+  /** This phone's clock just before the last push read the rows: later writes are pushed next. */
+  pushedUpTo: number;
+  lastSuccess?: number;
+  /** Why the last sync failed, cleared by a success. */
+  lastError?: string;
+};
+
+export async function loadSyncState(): Promise<SyncState> {
+  const rows = await (await db()).getAllAsync<{ key: string; value: string }>("SELECT key, value FROM settings WHERE key LIKE 'sync.%'");
+  const value = (k: string): unknown => JSON.parse(rows.find((r) => r.key === `sync.${k}`)?.value ?? 'null');
+  const number = (k: string) => {
+    const v = value(k);
+    return typeof v === 'number' && Number.isFinite(v) ? v : undefined;
+  };
+  const text = (k: string) => {
+    const v = value(k);
+    return typeof v === 'string' ? v : undefined;
+  };
+  return {
+    server: text('server'),
+    cursor: number('cursor') ?? 0,
+    pushedUpTo: number('pushedUpTo') ?? 0,
+    lastSuccess: number('lastSuccess'),
+    lastError: text('lastError'),
+  };
+}
+
+export async function saveSyncState(state: Partial<SyncState>): Promise<void> {
+  for (const [k, v] of Object.entries(state)) await save(`sync.${k}`, v);
+}
+
 async function save(key: string, value: unknown) {
   await (await db()).runAsync(
     'INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)',

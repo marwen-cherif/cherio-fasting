@@ -1,0 +1,88 @@
+openapi: 3.1.0
+info:
+  title: Cherio Fasting sync API
+  version: 1.0.0
+  description: |
+    Backup and sync of the phone's data (ADR-0001: the phone is the source of truth).
+    Every synced record is a row of one of the app's SQLite tables, sent as is: same UUID (or key),
+    same columns, `updated_at` in milliseconds and, where the table has one, a `deleted` flag.
+    For each record the version with the latest `updated_at` wins; on a tie the stored one stays.
+    A deletion is a version like any other (`deleted: 1`), so it propagates.
+security:
+  - zitadel: []
+paths:
+  /sync/push:
+    post:
+      summary: Sends local changes.
+      description: All or nothing. A change that does not fit its table is refused (400) and nothing is written.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [changes]
+              properties:
+                changes:
+                  type: array
+                  maxItems: 500
+                  items: { $ref: '#/components/schemas/Change' }
+      responses:
+        '200':
+          description: The changes were merged.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [applied]
+                properties:
+                  applied: { type: integer, description: Changes newer than the stored version, so written. }
+        '400': { description: A change has an unknown entity, an unknown column, a missing column or a wrong type. }
+        '401': { description: No valid Zitadel JWT. }
+        '403': { description: A valid JWT of another user than the configured one. }
+  /sync/pull:
+    get:
+      summary: Fetches the changes written since a cursor.
+      parameters:
+        - name: cursor
+          in: query
+          required: false
+          description: The cursor of the previous pull. Without it, every record is returned (restore).
+          schema: { type: integer, minimum: 0 }
+      responses:
+        '200':
+          description: The changes after the cursor, in the order they were written.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [server, cursor, changes]
+                properties:
+                  server:
+                    type: string
+                    description: Names the server's database. When it differs from the last pull's, the database was reset or replaced, so the phone pulls without cursor and pushes everything again.
+                  cursor: { type: integer, description: Pass it to the next pull. }
+                  changes:
+                    type: array
+                    items: { $ref: '#/components/schemas/Change' }
+        '401': { description: No valid Zitadel JWT. }
+        '403': { description: A valid JWT of another user than the configured one. }
+components:
+  securitySchemes:
+    zitadel:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Change:
+      type: object
+      required: [entity, row]
+      properties:
+        entity:
+          type: string
+          enum: [plan_versions, fast_statuses, fast_overrides, reminders, ramadan_periods, settings]
+        row:
+          description: Every column of the app's table for that entity (see app/src/storage/db.ts).
+          type: object
+          additionalProperties:
+            oneOf: [{ type: string }, { type: integer }, { type: 'null' }]

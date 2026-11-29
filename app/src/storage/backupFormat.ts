@@ -1,5 +1,6 @@
-// Backup file format: pure TypeScript, no Expo. Every stored row is exported as is, and an import keeps,
-// record by record, the version with the latest updated_at (a row marked deleted is a version too).
+// Records of every stored entity, as a backup file and as sync changes: pure TypeScript, no Expo. Every
+// stored row is sent as is, and a merge keeps, record by record, the version with the latest updated_at
+// (a row marked deleted is a version too).
 
 export type Value = string | number | null;
 export type Row = Record<string, Value>;
@@ -122,8 +123,16 @@ export function parseBackup(text: string, columns: Record<string, Column[]>): { 
   if (file.version !== VERSION) {
     return { error: `Cette sauvegarde est en version ${String(file.version)}, cette app ne lit que la version ${VERSION}.` };
   }
+  return validTables(file.tables, columns);
+}
+
+/** Settings about this phone's own sync: never exported, imported, pushed or pulled. */
+export const isLocalOnly = (table: string, row: Row) => table === 'settings' && String(row.key).startsWith('sync.');
+
+/** Rows of declared entities that fit the schema exactly, or the reason they are refused. */
+function validTables(raw: Record<string, unknown>, columns: Record<string, Column[]>): { tables: Tables } | { error: string } {
   const tables: Tables = {};
-  for (const [table, rows] of Object.entries(file.tables)) {
+  for (const [table, rows] of Object.entries(raw)) {
     const entity = ENTITIES.find((e) => e.table === table);
     const schema = columns[table];
     if (!entity || !schema || !Array.isArray(rows)) return { error: `Contenu inconnu dans la sauvegarde : ${table}.` };
@@ -134,9 +143,35 @@ export function parseBackup(text: string, columns: Record<string, Column[]>): { 
       typeof row.updated_at === 'number' &&
       (entity.valid?.(row as Row) ?? true);
     if (!rows.every(fits)) return { error: `Un enregistrement de ${table} est mal formé.` };
-    tables[table] = rows;
+    tables[table] = (rows as Row[]).filter((row) => !isLocalOnly(table, row));
   }
   return { tables };
 }
+
+export type Change = { entity: string; row: Row };
+
+/**
+ * The rows written since `since`, a time of this phone's clock taken just before the previous push read
+ * the rows, as sync changes in batches. A row written at that very moment goes again: a second push of
+ * the same version changes nothing on the server.
+ */
+export function changesToPush(tables: Tables, since: number, batchSize = 500): Change[][] {
+  const changes = ENTITIES.flatMap(({ table }) =>
+    (tables[table] ?? [])
+      .filter((row) => Number(row.updated_at) >= since && !isLocalOnly(table, row))
+      .map((row) => ({ entity: table, row })),
+  );
+  const batches: Change[][] = [];
+  for (let i = 0; i < changes.length; i += batchSize) batches.push(changes.slice(i, i + batchSize));
+  return batches;
+}
+
+/** The changes a pull returns, checked with the same rules as a backup file. */
+export function changesToTables(changes: Change[], columns: Record<string, Column[]>): { tables: Tables } | { error: string } {
+  const raw: Record<string, unknown[]> = {};
+  for (const c of changes) (raw[c.entity] ??= []).push(c.row);
+  return validTables(raw, columns);
+}
+
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
