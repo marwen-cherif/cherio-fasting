@@ -23,13 +23,13 @@ describe('notificationsBetween', () => {
     ]);
   });
 
-  it('gives each notification a French label', () => {
+  it('gives each notification its Fast, for the times the text shows', () => {
     const list = notificationsBetween(omadAlways, at(2026, 3, 3, 8), ALL, 1);
 
-    expect(list.map(({ title, body }) => [title, body])).toEqual([
-      ['Fast terminé', "L'Eating window est ouverte."],
-      ["L'Eating window se termine bientôt", 'Le Fast commence à 20:00.'],
-      ['Le Fast commence', 'Fin prévue à 19:00.'],
+    expect(list.map(({ kind, fast }) => [kind, fast.start, fast.end])).toEqual([
+      ['fastEnd', at(2026, 3, 2, 20), at(2026, 3, 3, 19)],
+      ['eatingWindowEnding', at(2026, 3, 3, 20), at(2026, 3, 4, 19)],
+      ['fastStart', at(2026, 3, 3, 20), at(2026, 3, 4, 19)],
     ]);
   });
 
@@ -106,7 +106,6 @@ describe('notificationsBetween', () => {
         ['iftar', at(2026, 3, 2, 18, 30)],
         ['suhoor', at(2026, 3, 3, 5, 30)],
       ]);
-      expect(list.map((n) => n.title)).toEqual(["C'est l'heure de l'Iftar", 'Le Suhoor se termine bientôt']);
     });
 
     it('follows the Suhoor delay and the switches of the settings', () => {

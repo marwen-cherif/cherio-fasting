@@ -1,5 +1,5 @@
 // Ramadan periods: proposed from the Umm al-Qura calendar, then confirmed by the user. Pure TypeScript.
-import { longDay, pad } from '../format';
+import { pad } from '../format';
 
 /** A Ramadan period of a Hijri year. `start` is the calendar date of the first day (YYYY-MM-DD). */
 export type RamadanPeriod = { hijriYear: number; start: string; days: 29 | 30 };
@@ -73,17 +73,11 @@ export const dateOf = (day: string) => {
 export function ramadanConfirmationNotifications(
   confirmed: RamadanPeriod[],
   now: Date,
-): { at: Date; title: string; body: string }[] {
+): { at: Date; start: Date }[] {
   const next = nextRamadan(now, confirmed);
   if (!next || confirmed.some((p) => p.hijriYear === next.hijriYear)) return [];
   const at = dateOf(addDays(next.start, -CONFIRMATION_DAYS_BEFORE));
   at.setHours(10);
   if (at <= now) return [];
-  return [
-    {
-      at,
-      title: 'Confirmer la Ramadan period',
-      body: `Début proposé le ${longDay(dateOf(next.start))}. Confirme ou décale les dates dans les Réglages.`,
-    },
-  ];
+  return [{ at, start: dateOf(next.start) }];
 }

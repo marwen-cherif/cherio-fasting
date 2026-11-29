@@ -4,11 +4,15 @@ import { Alert } from 'react-native';
 import { nearestCity, searchCities } from './engine/cities';
 import { methodForCountry, PRAYER_METHODS, prayerTimes, roundPosition, type PrayerMethod } from './engine/prayerTimes';
 import { clock } from './format';
+import { t } from './i18n';
 import { rescheduleNotifications } from './notifications';
 import { Button, Chip, Field, Row, Text } from './ui';
 import { loadPrayerSettings, MAX_IMSAK_OFFSET_MINUTES, savePlace, savePrayerSetting, type Place, type PrayerSettings } from './storage/settings';
 
-const METHODS = Object.entries(PRAYER_METHODS) as [PrayerMethod, { label: string }][];
+const METHODS = Object.keys(PRAYER_METHODS) as PrayerMethod[];
+// Names of countries are translated; the other methods are proper names.
+const TRANSLATED = { morocco: 'prayer.morocco', algeria: 'prayer.algeria', tunisia: 'prayer.tunisia' } as const;
+const methodLabel = (m: PrayerMethod) => (m in TRANSLATED ? t(TRANSLATED[m as keyof typeof TRANSLATED]) : PRAYER_METHODS[m].label);
 
 /** Settings for the position, the calculation method and the Imsak offset, with today's Imsak and maghrib. */
 export function PrayerTimesSection() {
@@ -28,7 +32,7 @@ export function PrayerTimesSection() {
       rescheduleNotifications(); // ADR-0002: a change of position reschedules (Ramadan Fasts will depend on it)
     } catch (e) {
       setSettings(before);
-      Alert.alert("Le réglage n'a pas pu être enregistré", String(e));
+      Alert.alert(t('common.settingNotSaved'), String(e));
     }
   };
   const choosePlace = (chosen: Place) => {
@@ -41,12 +45,12 @@ export function PrayerTimesSection() {
     setLocating(true);
     try {
       const { granted } = await Location.requestForegroundPermissionsAsync();
-      if (!granted) return Alert.alert('Position refusée', 'Tape le nom de ta ville à la place.');
+      if (!granted) return Alert.alert(t('prayer.denied'), t('prayer.typeInstead'));
       const { coords } = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low });
       const near = nearestCity(coords);
-      await choosePlace({ latitude: coords.latitude, longitude: coords.longitude, name: `Près de ${near.name}`, country: near.country });
+      await choosePlace({ latitude: coords.latitude, longitude: coords.longitude, name: t('prayer.near', { city: near.name }), country: near.country });
     } catch (e) {
-      Alert.alert("Le GPS n'est pas disponible", `Tape le nom de ta ville à la place. (${String(e)})`);
+      Alert.alert(t('prayer.noGps'), `${t('prayer.typeInstead')} (${String(e)})`);
     } finally {
       setLocating(false);
     }
@@ -61,35 +65,35 @@ export function PrayerTimesSection() {
 
   return (
     <>
-      <Text variant="heading">Horaires de prière</Text>
-      <Text>{place ? place.name : 'Aucune position'}</Text>
-      {today && <Text variant="strong">{`Aujourd'hui : Imsak ${clock(today.imsak)} · maghrib ${clock(today.maghrib)}`}</Text>}
+      <Text variant="heading">{t('prayer.title')}</Text>
+      <Text>{place ? place.name : t('prayer.noPlace')}</Text>
+      {today && <Text variant="strong">{t('prayer.today', { imsak: clock(today.imsak), maghrib: clock(today.maghrib) })}</Text>}
       <Button
         variant="secondary"
-        label={locating ? 'Recherche de la position…' : 'Utiliser ma position (GPS)'}
+        label={locating ? t('prayer.locating') : t('prayer.useGps')}
         onPress={locate}
         disabled={locating}
       />
-      <Field value={query} onChangeText={setQuery} placeholder="Ou tape ta ville" accessibilityLabel="Ville" autoCorrect={false} />
+      <Field value={query} onChangeText={setQuery} placeholder={t('prayer.typeCity')} accessibilityLabel={t('prayer.city')} autoCorrect={false} />
       <Row>
         {matches.slice(0, 5).map((city) => (
           <Chip key={city.name} label={`${city.name} (${city.country})`} selected={false} onPress={() => choosePlace(city)} role="radio" />
         ))}
       </Row>
-      {query.trim() !== '' && matches.length === 0 && <Text variant="small">Ville inconnue : choisis la grande ville la plus proche.</Text>}
+      {query.trim() !== '' && matches.length === 0 && <Text variant="small">{t('prayer.unknownCity')}</Text>}
 
-      <Text variant="label">Méthode de calcul</Text>
+      <Text variant="label">{t('prayer.method')}</Text>
       <Row>
         <Chip
-          label={`Selon le pays (${PRAYER_METHODS[methodForCountry(place?.country)].label})`}
+          label={t('prayer.byCountry', { method: methodLabel(methodForCountry(place?.country)) })}
           selected={!method}
           onPress={() => update({ method: undefined }, () => savePrayerSetting('method', null))}
           role="radio"
         />
-        {METHODS.map(([id, { label }]) => (
+        {METHODS.map((id) => (
           <Chip
             key={id}
-            label={label}
+            label={methodLabel(id)}
             selected={method === id}
             onPress={() => update({ method: id }, () => savePrayerSetting('method', id))}
             role="radio"
@@ -97,14 +101,14 @@ export function PrayerTimesSection() {
         ))}
       </Row>
 
-      <Text variant="label">{`Imsak : ${imsakOffsetMinutes} min avant le fajr`}</Text>
+      <Text variant="label">{t('prayer.imsakOffset', { minutes: imsakOffsetMinutes })}</Text>
       <Row>
-        <Button small variant="secondary" label="−" accessibilityLabel="Une minute de moins" onPress={() => setOffset(Math.max(0, imsakOffsetMinutes - 1))} />
+        <Button small variant="secondary" label="−" accessibilityLabel={t('prayer.minuteLess')} onPress={() => setOffset(Math.max(0, imsakOffsetMinutes - 1))} />
         <Button
           small
           variant="secondary"
           label="+"
-          accessibilityLabel="Une minute de plus"
+          accessibilityLabel={t('prayer.minuteMore')}
           onPress={() => setOffset(Math.min(MAX_IMSAK_OFFSET_MINUTES, imsakOffsetMinutes + 1))}
         />
       </Row>

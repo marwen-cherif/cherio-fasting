@@ -3,9 +3,11 @@
 import * as Notifications from 'expo-notifications';
 import { useCallback, useEffect, useState } from 'react';
 import { AppState, Linking, Platform } from 'react-native';
-import { notificationsBetween } from './engine/notifications';
+import { notificationsBetween, type FastNotification } from './engine/notifications';
 import { ramadanConfirmationNotifications } from './engine/ramadan';
-import { reminderNotifications } from './engine/reminders';
+import { reminderNotifications, type ReminderNotification } from './engine/reminders';
+import { clock } from './format';
+import { longDay, t } from './i18n';
 import { loadPlanVersions } from './storage/plans';
 import { loadRamadanContext, loadRamadanPeriods } from './storage/ramadan';
 import { loadReminders } from './storage/reminders';
@@ -21,6 +23,14 @@ const HORIZON_DAYS = 14;
 // ones follow at the next opening.
 const MAX_SCHEDULED = 60;
 const CHANNEL_ID = 'fasts';
+
+/** Title and text of a Fast notification, in the app's language. */
+function fastContent({ kind, fast }: FastNotification) {
+  const time = clock(kind === 'fastStart' ? fast.end : fast.start);
+  return { title: t(`notifications.${kind}`), body: t(`notifications.${kind}Body`, { time }) };
+}
+
+const REMINDER_WHEN = { fast: 'reminders.duringFast', eating: 'reminders.duringEating', night: 'reminders.betweenIftarAndSuhoor' } as const;
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -43,7 +53,7 @@ async function reschedule() {
   ]);
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
-      name: 'Fasts',
+      name: t('notifications.channel'),
       importance: Notifications.AndroidImportance.HIGH,
     });
   }
@@ -51,10 +61,19 @@ async function reschedule() {
   const now = new Date();
   // The confirmation request may be weeks away: it is one notification, so it is not kept to the horizon.
   const first = [
-    ...notificationsBetween(versions, now, settings, HORIZON_DAYS, declared, overrides, context ?? undefined),
-    ...ramadanConfirmationNotifications(ramadan, now),
+    ...notificationsBetween(versions, now, settings, HORIZON_DAYS, declared, overrides, context ?? undefined).map((n) => ({
+      at: n.at,
+      ...fastContent(n),
+    })),
+    ...ramadanConfirmationNotifications(ramadan, now).map(({ at, start }) => ({
+      at,
+      title: t('notifications.confirmRamadan'),
+      body: t('notifications.confirmRamadanBody', { date: longDay(start) }),
+    })),
   ];
-  const others = reminderNotifications(reminders, versions, now, HORIZON_DAYS, declared, overrides, context ?? undefined);
+  const others = reminderNotifications(reminders, versions, now, HORIZON_DAYS, declared, overrides, context ?? undefined).map(
+    ({ at, label, when }: ReminderNotification) => ({ at, title: label, body: t(REMINDER_WHEN[when]) }),
+  );
   for (const n of [...first, ...others.slice(0, Math.max(0, MAX_SCHEDULED - first.length))]) {
     await Notifications.scheduleNotificationAsync({
       content: { title: n.title, body: n.body },

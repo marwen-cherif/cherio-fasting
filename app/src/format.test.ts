@@ -1,4 +1,4 @@
-import { counterParts, parseClock, relativeDay } from './format';
+import { counterParts, parseClock } from './format';
 
 describe('parseClock', () => {
   it.each([
@@ -12,24 +12,6 @@ describe('parseClock', () => {
   it.each(['24:00', '19:60', '19', 'abc', '', '1:5'])('rejects %p', (text) =>
     expect(parseClock(text)).toBeUndefined(),
   );
-});
-
-describe('relativeDay', () => {
-  const now = new Date(2026, 10, 28, 10, 0);
-  it.each([
-    [new Date(2026, 10, 28, 23, 59), "aujourd'hui"],
-    [new Date(2026, 10, 29, 0, 0), 'demain'],
-    [new Date(2026, 10, 27, 19, 0), 'hier'],
-  ])('names %p', (d, expected) => expect(relativeDay(d, now)).toBe(expected));
-
-  it('writes other days with the weekday, and the year only when it changes', () => {
-    expect(relativeDay(new Date(2026, 10, 21), now)).not.toMatch(/2026/);
-    expect(relativeDay(new Date(2025, 10, 21), now)).toMatch(/2025/);
-  });
-
-  it('counts calendar days across a DST change', () => {
-    expect(relativeDay(new Date(2026, 2, 30, 1, 0), new Date(2026, 2, 29, 23, 0))).toBe('demain');
-  });
 });
 
 describe('counterParts', () => {

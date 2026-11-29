@@ -132,10 +132,10 @@ describe('backup', () => {
   });
 
   it.each([
-    ['not JSON', '{oops', "Ce fichier n'est pas un JSON valide."],
-    ['another file', JSON.stringify({ hello: 1 }), "Ce fichier n'est pas une sauvegarde Cherio Fasting."],
-    ['an unknown version', file({}, 2), 'Cette sauvegarde est en version 2, cette app ne lit que la version 1.'],
-    ['an unknown entity', file({ users: [] }), 'Contenu inconnu dans la sauvegarde : users.'],
+    ['not JSON', '{oops', { code: 'notJson' }],
+    ['another file', JSON.stringify({ hello: 1 }), { code: 'notBackup' }],
+    ['an unknown version', file({}, 2), { code: 'version', version: '2', supported: 1 }],
+    ['an unknown entity', file({ users: [] }), { code: 'unknownContent', table: 'users' }],
     ['an unknown column', file({ settings: [{ key: 'k', value: '1', updated_at: 1, 'x); DROP TABLE settings; --': 1 }] }), 'settings'],
     ['a row without updated_at', file({ settings: [{ key: 'k', value: '1' }] }), 'settings'],
     ['text in a date column', file({ plan_versions: [{ ...plan, effective_from: 'abc' }] }), 'plan_versions'],
@@ -147,9 +147,9 @@ describe('backup', () => {
     ['a Ramadan period of 31 days', file({ ramadan_periods: [{ ...DATA.ramadan_periods[0], days: 31 }] }), 'ramadan_periods'],
     ['a Ramadan period without a start date', file({ ramadan_periods: [{ ...DATA.ramadan_periods[0], start: 'soon' }] }), 'ramadan_periods'],
     ['a setting that is not JSON', file({ settings: [{ key: 'k', value: 'oops', updated_at: 1 }] }), 'settings'],
-  ])('refuses %s with a clear message', (_, text, error) => {
-    const message = error.includes(' ') ? error : `Un enregistrement de ${error} est mal formé.`;
-    expect(parseBackup(text, COLUMNS)).toEqual({ error: message });
+  ])('refuses %s, saying why', (_, text, error) => {
+    const expected = typeof error === 'string' ? { code: 'malformed', table: error } : error;
+    expect(parseBackup(text, COLUMNS)).toEqual({ error: expected });
   });
 
   describe('sync', () => {
@@ -183,9 +183,9 @@ describe('backup', () => {
         { entity: 'settings', row: DATA.settings[0] },
       ];
       expect(changesToTables(changes, COLUMNS)).toEqual({ tables: { reminders: [DATA.reminders[0]], settings: DATA.settings } });
-      expect(changesToTables([{ entity: 'users', row: {} }], COLUMNS)).toEqual({ error: 'Contenu inconnu dans la sauvegarde : users.' });
+      expect(changesToTables([{ entity: 'users', row: {} }], COLUMNS)).toEqual({ error: { code: 'unknownContent', table: 'users' } });
       expect(changesToTables([{ entity: 'settings', row: { key: 'k', value: 'oops', updated_at: 1 } }], COLUMNS)).toEqual({
-        error: 'Un enregistrement de settings est mal formé.',
+        error: { code: 'malformed', table: 'settings' },
       });
       expect(changesToTables([{ entity: 'settings', row: { key: 'sync.cursor', value: '1', updated_at: 1 } }], COLUMNS)).toEqual({
         tables: { settings: [] },

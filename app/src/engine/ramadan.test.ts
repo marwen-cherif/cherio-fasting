@@ -79,11 +79,7 @@ describe('ramadanPeriodOn', () => {
 describe('ramadanConfirmationNotifications', () => {
   it('asks, three days before the proposed start, to confirm the dates', () => {
     expect(ramadanConfirmationNotifications([], new Date(2026, 10, 28))).toEqual([
-      {
-        at: new Date(2027, 1, 5, 10, 0),
-        title: 'Confirmer la Ramadan period',
-        body: 'Début proposé le lundi 8 février 2027. Confirme ou décale les dates dans les Réglages.',
-      },
+      { at: new Date(2027, 1, 5, 10, 0), start: new Date(2027, 1, 8) },
     ]);
   });
 

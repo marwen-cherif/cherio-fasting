@@ -5,6 +5,7 @@ import * as Network from 'expo-network';
 import * as SecureStore from 'expo-secure-store';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
+import { errorText } from './i18n';
 import { rescheduleNotifications } from './notifications';
 import { changesToPush, changesToTables, type Change } from './storage/backupFormat';
 import { mergeTables, readTables, schema } from './storage/records';
@@ -60,7 +61,7 @@ async function sync() {
   const sameServer = pulled.server === state.server;
   if (!sameServer && state.cursor > 0) pulled = await pull(0);
   const checked = changesToTables(pulled.changes, await schema());
-  if ('error' in checked) throw new Error(checked.error);
+  if ('error' in checked) throw new Error(errorText(checked.error));
   const written = await mergeTables(checked.tables, new Date());
   await saveSyncState({ server: pulled.server, cursor: pulled.cursor });
   if (written > 0) rescheduleNotifications();

@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { usePermissions } from './notifications';
 import { Notice } from './ui';
 
@@ -10,10 +11,10 @@ export function PermissionsWarning() {
     <Notice
       message={
         !permissions.notifications
-          ? 'Les notifications sont désactivées : tu ne seras pas prévenu du début ni de la fin de tes Fasts.'
-          : 'Les alarmes exactes sont refusées : tes notifications peuvent arriver en retard.'
+          ? t('permissions.notificationsOff')
+          : t('permissions.exactAlarmsDenied')
       }
-      action="Autoriser"
+      action={t('common.allow')}
       onAction={request}
     />
   );

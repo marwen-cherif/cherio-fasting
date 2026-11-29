@@ -15,7 +15,7 @@ describe('reminderNotifications', () => {
     const list = reminderNotifications([water], omadAlways, at(2026, 3, 3, 12), 9 / 24);
 
     expect(times(list)).toEqual([at(2026, 3, 3, 14), at(2026, 3, 3, 16), at(2026, 3, 3, 18)]);
-    expect(list[0]).toMatchObject({ title: "Boire de l'eau" });
+    expect(list[0]).toMatchObject({ label: "Boire de l'eau" });
   });
 
   it('rings at fixed times, only those inside the active period', () => {
@@ -24,7 +24,7 @@ describe('reminderNotifications', () => {
     const list = reminderNotifications([tea], omadAlways, at(2026, 3, 3, 8), 2);
 
     expect(times(list)).toEqual([at(2026, 3, 3, 19, 30), at(2026, 3, 4, 19, 30)]);
-    expect(list[0]).toMatchObject({ title: 'Thé', body: "Pendant l'Eating window" });
+    expect(list[0]).toMatchObject({ label: 'Thé', when: 'eating' });
   });
 
   it('rings nothing while paused', () => {
@@ -91,7 +91,7 @@ describe('reminderNotifications', () => {
       const list = reminderNotifications([water], omadAlways, at(2026, 3, 2, 8), 1, [], [], ramadan);
 
       expect(times(list)).toEqual([20, 22, 24, 26, 28].map((h) => at(2026, 3, 2, h, 30)));
-      expect(list[0]).toMatchObject({ title: "Boire de l'eau", body: "Entre l'Iftar et le Suhoor" });
+      expect(list[0]).toMatchObject({ label: "Boire de l'eau", when: 'night' });
       expect(times(reminderNotifications([noon], omadAlways, at(2026, 3, 2, 8), 1, [], [], ramadan))).toEqual([at(2026, 3, 2, 23)]);
     });
 
@@ -112,7 +112,7 @@ describe('reminderNotifications', () => {
       const list = reminderNotifications([water, snack, noon], omadAlways, after, 2, [], [], ramadan);
 
       expect(list).toEqual(reminderNotifications([water, snack, noon], omadAlways, after, 2));
-      expect(list.some((n) => n.body === 'Pendant le Fast')).toBe(true);
+      expect(list.some((n) => n.when === 'fast')).toBe(true);
     });
   });
 });

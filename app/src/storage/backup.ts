@@ -2,7 +2,8 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
-import { parseBackup, toBackupJson } from './backupFormat';
+import { t } from '../i18n';
+import { parseBackup, toBackupJson, type BackupError } from './backupFormat';
 import { mergeTables, readTables, schema } from './records';
 import { saveSyncState } from './settings';
 
@@ -12,10 +13,10 @@ export async function exportBackup(now = new Date()): Promise<void> {
   if (file.exists) file.delete();
   file.create();
   await file.write(toBackupJson(await readTables(), now));
-  await Sharing.shareAsync(file.uri, { mimeType: 'application/json', dialogTitle: 'Sauvegarde Cherio Fasting' });
+  await Sharing.shareAsync(file.uri, { mimeType: 'application/json', dialogTitle: t('settings.shareTitle') });
 }
 
-export type ImportResult = { canceled: true } | { error: string } | { written: number };
+export type ImportResult = { canceled: true } | { error: BackupError } | { written: number };
 
 /** Lets the user pick a backup file and merges it. A refused file changes nothing. */
 export async function importBackup(now = new Date()): Promise<ImportResult> {

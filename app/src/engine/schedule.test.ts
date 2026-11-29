@@ -249,13 +249,15 @@ describe('overrideError', () => {
     expect(overrideError(omadAlways, [], change(at(2026, 3, 2, 22), at(2026, 3, 3, 20)))).toBeUndefined();
   });
 
-  it('refuses an overlap with another Fast, with a clear message', () => {
-    expect(overrideError(omadAlways, [], change(at(2026, 3, 2, 22), at(2026, 3, 3, 21)))).toBe(
-      'Ce Fast chevaucherait celui qui commence mar. 3 mars, 20:00.',
-    );
-    expect(overrideError(omadAlways, [], change(at(2026, 3, 2, 18), at(2026, 3, 3, 17)))).toBe(
-      'Ce Fast chevaucherait celui qui commence dim. 1 mars, 20:00.',
-    );
+  it('refuses an overlap with another Fast, naming its start', () => {
+    expect(overrideError(omadAlways, [], change(at(2026, 3, 2, 22), at(2026, 3, 3, 21)))).toEqual({
+      code: 'overlap',
+      start: at(2026, 3, 3, 20),
+    });
+    expect(overrideError(omadAlways, [], change(at(2026, 3, 2, 18), at(2026, 3, 3, 17)))).toEqual({
+      code: 'overlap',
+      start: at(2026, 3, 1, 20),
+    });
   });
 
   it('checks against the other overrides too', () => {
@@ -264,9 +266,7 @@ describe('overrideError', () => {
   });
 
   it('refuses an end that is not after the start', () => {
-    expect(overrideError(omadAlways, [], change(at(2026, 3, 3, 8), at(2026, 3, 3, 8)))).toBe(
-      'La fin du Fast doit être après son début.',
-    );
+    expect(overrideError(omadAlways, [], change(at(2026, 3, 3, 8), at(2026, 3, 3, 8)))).toEqual({ code: 'endBeforeStart' });
   });
 });
 
@@ -296,15 +296,16 @@ describe('overrides and the rest of the engine', () => {
 
   it('refuses new hours that would leave the time of a Broken Fast outside it', () => {
     const broken = { fastStart: fast.plannedStart, status: 'broken' as const, brokenAt: at(2026, 3, 3, 9) };
-    expect(overrideError(omadAlways, [], { ...fast, start: at(2026, 3, 3, 10) }, [broken])).toBe(
-      "L'heure du Broken (09:00) doit rester dans le Fast.",
-    );
+    expect(overrideError(omadAlways, [], { ...fast, start: at(2026, 3, 3, 10) }, [broken])).toEqual({
+      code: 'brokenOutside',
+      brokenAt: at(2026, 3, 3, 9),
+    });
   });
 
   it('refuses a Fast of 24 hours or more', () => {
-    expect(overrideError(omadAlways, [next], { ...fast, start: at(2026, 3, 2, 19), end: at(2026, 3, 3, 19) })).toBe(
-      'Un Fast dure moins de 24 heures.',
-    );
+    expect(overrideError(omadAlways, [next], { ...fast, start: at(2026, 3, 2, 19), end: at(2026, 3, 3, 19) })).toEqual({
+      code: 'tooLong',
+    });
   });
 
   it('finds a Fast by its planned start, with its new hours', () => {
@@ -525,10 +526,10 @@ describe('fastStartingNow', () => {
   });
 
   it('refuses with a clear message when there is no Fast to start, or when it would last a day or more', () => {
-    expect(fastStartingNow(omadAlways, at(2026, 3, 3, 8))).toEqual({ error: 'Un Fast est déjà en cours.' });
+    expect(fastStartingNow(omadAlways, at(2026, 3, 3, 8))).toEqual({ error: { code: 'alreadyFasting' } });
     // Mondays only: on Tuesday the next Fast ends next Monday.
     const mondays = [since({ ...omad, days: [1] }, at(2000, 1, 1))];
-    expect(fastStartingNow(mondays, at(2026, 3, 3, 8))).toEqual({ error: 'Le prochain Fast est trop loin pour commencer maintenant.' });
+    expect(fastStartingNow(mondays, at(2026, 3, 3, 8))).toEqual({ error: { code: 'tooFar' } });
   });
 });
 
@@ -563,6 +564,6 @@ describe('the Fast as lived: Broken ends at its time, Skipped did not happen', (
 
   it('says when the next Fast is too far away to start now', () => {
     const mondays = [since({ ...omad, days: [1] }, at(2000, 1, 1))];
-    expect(fastStartingNow(mondays, at(2026, 3, 3, 8))).toEqual({ error: 'Le prochain Fast est trop loin pour commencer maintenant.' });
+    expect(fastStartingNow(mondays, at(2026, 3, 3, 8))).toEqual({ error: { code: 'tooFar' } });
   });
 });

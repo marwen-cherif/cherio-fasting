@@ -109,19 +109,25 @@ export function rowsToWrite(current: Tables, incoming: Tables, now: Date): Table
 const typeOk = (value: Value, column: Column) =>
   value === null ? !column.notnull : column.type === 'INTEGER' ? Number.isInteger(value) : typeof value === 'string';
 
+/** Why a backup or pulled changes are refused; the app writes the text. */
+export type BackupError =
+  | { code: 'notJson' | 'notBackup' }
+  | { code: 'version'; version: string; supported: number }
+  | { code: 'unknownContent' | 'malformed'; table: string };
+
 /** `columns` describes each table: a row is refused unless it fits the schema exactly. */
-export function parseBackup(text: string, columns: Record<string, Column[]>): { tables: Tables } | { error: string } {
+export function parseBackup(text: string, columns: Record<string, Column[]>): { tables: Tables } | { error: BackupError } {
   let file: unknown;
   try {
     file = JSON.parse(text);
   } catch {
-    return { error: "Ce fichier n'est pas un JSON valide." };
+    return { error: { code: 'notJson' } };
   }
   if (!isObject(file) || file.format !== FORMAT || !isObject(file.tables)) {
-    return { error: "Ce fichier n'est pas une sauvegarde Cherio Fasting." };
+    return { error: { code: 'notBackup' } };
   }
   if (file.version !== VERSION) {
-    return { error: `Cette sauvegarde est en version ${String(file.version)}, cette app ne lit que la version ${VERSION}.` };
+    return { error: { code: 'version', version: String(file.version), supported: VERSION } };
   }
   return validTables(file.tables, columns);
 }
@@ -130,19 +136,19 @@ export function parseBackup(text: string, columns: Record<string, Column[]>): { 
 export const isLocalOnly = (table: string, row: Row) => table === 'settings' && String(row.key).startsWith('sync.');
 
 /** Rows of declared entities that fit the schema exactly, or the reason they are refused. */
-function validTables(raw: Record<string, unknown>, columns: Record<string, Column[]>): { tables: Tables } | { error: string } {
+function validTables(raw: Record<string, unknown>, columns: Record<string, Column[]>): { tables: Tables } | { error: BackupError } {
   const tables: Tables = {};
   for (const [table, rows] of Object.entries(raw)) {
     const entity = ENTITIES.find((e) => e.table === table);
     const schema = columns[table];
-    if (!entity || !schema || !Array.isArray(rows)) return { error: `Contenu inconnu dans la sauvegarde : ${table}.` };
+    if (!entity || !schema || !Array.isArray(rows)) return { error: { code: 'unknownContent', table } };
     const fits = (row: unknown): row is Row =>
       isObject(row) &&
       Object.keys(row).every((c) => schema.some((s) => s.name === c)) &&
       schema.every((s) => (s.name in row ? typeOk(row[s.name] as Value, s) : !s.notnull || s.hasDefault)) &&
       typeof row.updated_at === 'number' &&
       (entity.valid?.(row as Row) ?? true);
-    if (!rows.every(fits)) return { error: `Un enregistrement de ${table} est mal formé.` };
+    if (!rows.every(fits)) return { error: { code: 'malformed', table } };
     tables[table] = (rows as Row[]).filter((row) => !isLocalOnly(table, row));
   }
   return { tables };
@@ -167,7 +173,7 @@ export function changesToPush(tables: Tables, since: number, batchSize = 500): C
 }
 
 /** The changes a pull returns, checked with the same rules as a backup file. */
-export function changesToTables(changes: Change[], columns: Record<string, Column[]>): { tables: Tables } | { error: string } {
+export function changesToTables(changes: Change[], columns: Record<string, Column[]>): { tables: Tables } | { error: BackupError } {
   const raw: Record<string, unknown[]> = {};
   for (const c of changes) (raw[c.entity] ??= []).push(c.row);
   return validTables(raw, columns);
