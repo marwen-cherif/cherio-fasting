@@ -2,7 +2,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert } from 'react-native';
 import type { Reminder } from '../../engine/reminders';
-import { clock, hours as hoursText, parseClock } from '../../format';
+import { clock, parseClock } from '../../format';
+import { hours as hoursText, t } from '../../i18n';
 import { rescheduleNotifications } from '../../notifications';
 import { deleteReminder, loadReminders, saveReminder } from '../../storage/reminders';
 import { Button, Chip, Field, Loading, Row, Screen, space, Text } from '../../ui';
@@ -19,7 +20,7 @@ export default function ReminderScreen() {
   if (!reminder)
     return (
       <Screen>
-        <Text>Ce Reminder n'existe plus.</Text>
+        <Text>{t('reminders.gone')}</Text>
       </Screen>
     );
   return <ReminderForm reminder={reminder} />;
@@ -36,9 +37,9 @@ function ReminderForm({ reminder }: { reminder: Reminder }) {
   const minutes = Math.round(Number(hours.replace(',', '.')) * 60);
   const parsedTimes = times.split(',').map((t) => parseClock(t));
   const errors = [
-    !label.trim() && 'Donne un libellé au Reminder.',
-    kind === 'every' && !(minutes >= 15 && minutes <= 24 * 60) && "L'intervalle doit être entre 0,25 et 24 heures.",
-    kind === 'times' && parsedTimes.some((t) => !t) && 'Les heures doivent être au format 10:00, séparées par des virgules.',
+    !label.trim() && t('reminders.labelError'),
+    kind === 'every' && !(minutes >= 15 && minutes <= 24 * 60) && t('reminders.intervalError', { min: hoursText(15), max: hoursText(24 * 60) }),
+    kind === 'times' && parsedTimes.some((p) => !p) && t('reminders.timesError'),
   ].filter(Boolean) as string[];
 
   const run = async (change: () => Promise<void>, failure: string) => {
@@ -57,44 +58,44 @@ function ReminderForm({ reminder }: { reminder: Reminder }) {
     if (errors.length) return;
     const base = { id: reminder.id, label: label.trim(), period, paused: reminder.paused };
     const next: Reminder =
-      kind === 'every' ? { ...base, every: { minutes } } : { ...base, times: parsedTimes.filter((t) => t !== undefined) };
-    run(() => saveReminder(next), "Le Reminder n'a pas pu être enregistré");
+      kind === 'every' ? { ...base, every: { minutes } } : { ...base, times: parsedTimes.filter((p) => p !== undefined) };
+    run(() => saveReminder(next), t('reminders.notSaved'));
   };
 
   const remove = () =>
-    Alert.alert('Supprimer ce Reminder ?', reminder.label, [
-      { text: 'Annuler', style: 'cancel' },
-      { text: 'Supprimer', style: 'destructive', onPress: () => run(() => deleteReminder(reminder.id), "Le Reminder n'a pas pu être supprimé") },
+    Alert.alert(t('reminders.deleteConfirm'), reminder.label, [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('common.delete'), style: 'destructive', onPress: () => run(() => deleteReminder(reminder.id), t('reminders.notDeleted')) },
     ]);
 
   return (
     <Screen scroll>
-      <Text variant="heading">Libellé</Text>
-      <Field value={label} onChangeText={setLabel} placeholder="Boire de l'eau" accessibilityLabel="Libellé du Reminder" />
+      <Text variant="heading">{t('reminders.label')}</Text>
+      <Field value={label} onChangeText={setLabel} placeholder={t('reminders.labelPlaceholder')} accessibilityLabel={t('reminders.labelA11y')} />
 
-      <Text variant="heading">Quand</Text>
+      <Text variant="heading">{t('reminders.when')}</Text>
       <Choice
         options={[
-          ['fast', 'Pendant le Fast'],
-          ['eating', "Pendant l'Eating window"],
+          ['fast', t('reminders.duringFast')],
+          ['eating', t('reminders.duringEating')],
         ]}
         value={period}
         onChange={setPeriod}
       />
 
-      <Text variant="heading">Fréquence</Text>
+      <Text variant="heading">{t('reminders.howOften')}</Text>
       <Choice
         options={[
-          ['every', 'Toutes les X heures'],
-          ['times', 'À heures fixes'],
+          ['every', t('reminders.everyXHours')],
+          ['times', t('reminders.setTimes')],
         ]}
         value={kind}
         onChange={setKind}
       />
       {kind === 'every' ? (
-        <Field value={hours} onChangeText={setHours} keyboardType="decimal-pad" accessibilityLabel="Intervalle en heures" />
+        <Field value={hours} onChangeText={setHours} keyboardType="decimal-pad" accessibilityLabel={t('reminders.intervalA11y')} />
       ) : (
-        <Field value={times} onChangeText={setTimes} keyboardType="numbers-and-punctuation" accessibilityLabel="Heures fixes, séparées par des virgules" />
+        <Field value={times} onChangeText={setTimes} keyboardType="numbers-and-punctuation" accessibilityLabel={t('reminders.timesA11y')} />
       )}
 
       {errors.map((e) => (
@@ -103,13 +104,13 @@ function ReminderForm({ reminder }: { reminder: Reminder }) {
         </Text>
       ))}
       <Button
-        label={saving ? 'Enregistrement…' : 'Enregistrer'}
+        label={saving ? t('common.saving') : t('common.save')}
         onPress={save}
         disabled={saving || errors.length > 0}
         style={{ marginTop: space[4] }}
       />
       {reminder.id !== '' && (
-        <Button variant="danger" label="Supprimer" onPress={remove} disabled={saving} />
+        <Button variant="danger" label={t('common.delete')} onPress={remove} disabled={saving} />
       )}
     </Screen>
   );

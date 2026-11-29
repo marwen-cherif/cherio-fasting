@@ -3,21 +3,18 @@ import { useEffect, useState } from 'react';
 import { Alert } from 'react-native';
 import { PROTOCOLS, type ProtocolId } from '../engine/protocols';
 import { clock, parseClock } from '../format';
+import { hours, locale, t } from '../i18n';
 import { rescheduleNotifications } from '../notifications';
 import { savePlan } from '../storage/plans';
 import { Button, Chip, Field, Loading, Row, Screen, space, Text, TimeField } from '../ui';
 import { usePlanVersions } from '../usePlanVersions';
 
-// Monday first, as on a French calendar. Values are JS weekdays (0 = Sunday).
-const WEEKDAYS = [
-  { day: 1, short: 'L', name: 'lundi' },
-  { day: 2, short: 'M', name: 'mardi' },
-  { day: 3, short: 'M', name: 'mercredi' },
-  { day: 4, short: 'J', name: 'jeudi' },
-  { day: 5, short: 'V', name: 'vendredi' },
-  { day: 6, short: 'S', name: 'samedi' },
-  { day: 0, short: 'D', name: 'dimanche' },
-];
+// Monday first, in both languages. Values are JS weekdays (0 = Sunday); 1 January 2024 was a Monday.
+const weekdays = () =>
+  [1, 2, 3, 4, 5, 6, 0].map((day) => {
+    const d = new Date(2024, 0, day === 0 ? 7 : day);
+    return { day, short: d.toLocaleDateString(locale(), { weekday: 'narrow' }), name: d.toLocaleDateString(locale(), { weekday: 'long' }) };
+  });
 
 export default function PlanScreen() {
   const versions = usePlanVersions();
@@ -43,9 +40,8 @@ export default function PlanScreen() {
   const eatingWindowMinutes = preset.eatingWindowMinutes ?? Math.round(Number(customHours.replace(',', '.')) * 60);
   const eatingWindowStart = parseClock(start);
   const errors = [
-    !eatingWindowStart && "L'heure doit être au format 19:00.",
-    !(eatingWindowMinutes >= 30 && eatingWindowMinutes <= 23 * 60) &&
-      "L'Eating window doit durer entre 0,5 et 23 heures.",
+    !eatingWindowStart && t('common.timeFormat'),
+    !(eatingWindowMinutes >= 30 && eatingWindowMinutes <= 23 * 60) && t('plan.lengthError', { min: hours(30), max: hours(23 * 60) }),
   ].filter(Boolean) as string[];
 
   const toggleDay = (day: number) =>
@@ -60,41 +56,38 @@ export default function PlanScreen() {
       router.back();
     } catch (e) {
       setSaving(false);
-      Alert.alert("Le Plan n'a pas pu être enregistré", String(e));
+      Alert.alert(t('plan.notSaved'), String(e));
     }
   };
 
   return (
     <Screen scroll>
-      <Text variant="heading">Protocol</Text>
+      <Text variant="heading">{t('plan.protocol')}</Text>
       <Row>
         {PROTOCOLS.map((p) => (
-          <Chip key={p.id} label={p.label} selected={protocol === p.id} onPress={() => setProtocol(p.id)} role="radio" />
+          <Chip key={p.id} label={p.id === 'custom' ? t('plan.custom') : p.label} selected={protocol === p.id} onPress={() => setProtocol(p.id)} role="radio" />
         ))}
       </Row>
       {protocol === 'custom' && (
         <>
-          <Text variant="small">Durée de l'Eating window (heures)</Text>
+          <Text variant="small">{t('plan.customHours')}</Text>
           <Field
             value={customHours}
             onChangeText={setCustomHours}
             keyboardType="decimal-pad"
-            accessibilityLabel="Durée de l'Eating window en heures"
+            accessibilityLabel={t('plan.customHoursA11y')}
           />
         </>
       )}
 
-      <Text variant="heading">Début de l'Eating window</Text>
-      <TimeField value={start} onChange={setStart} accessibilityLabel="Heure de début de l'Eating window" />
-      <Text variant="small">
-        Fast de {Math.round(((24 * 60 - eatingWindowMinutes) / 60) * 10) / 10} h, Eating window de{' '}
-        {Math.round((eatingWindowMinutes / 60) * 10) / 10} h.
-      </Text>
+      <Text variant="heading">{t('plan.start')}</Text>
+      <TimeField value={start} onChange={setStart} accessibilityLabel={t('plan.startA11y')} />
+      <Text variant="small">{t('plan.summary', { fast: hours(24 * 60 - eatingWindowMinutes), eating: hours(eatingWindowMinutes) })}</Text>
 
-      <Text variant="heading">Jours de Fast</Text>
-      <Text variant="small">Un Fast compte pour le jour où il se termine.</Text>
+      <Text variant="heading">{t('plan.days')}</Text>
+      <Text variant="small">{t('plan.countsForEndDay')}</Text>
       <Row>
-        {WEEKDAYS.map((w) => (
+        {weekdays().map((w) => (
           <Chip
             key={w.day}
             label={w.short}
@@ -112,11 +105,9 @@ export default function PlanScreen() {
           {e}
         </Text>
       ))}
-      <Text variant="small">
-        Le Fast en cours n'est pas modifié : un nouveau Plan s'applique à partir du prochain Fast.
-      </Text>
+      <Text variant="small">{t('plan.appliesFromNext')}</Text>
       <Button
-        label={saving ? 'Enregistrement…' : 'Enregistrer'}
+        label={saving ? t('common.saving') : t('common.save')}
         onPress={save}
         disabled={saving || errors.length > 0}
         style={{ marginTop: space[4] }}

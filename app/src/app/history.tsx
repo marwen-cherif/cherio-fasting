@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text as RNText, View } from 'react-native';
 import { monthDays } from '../engine/schedule';
 import { fastHref } from '../EditFastLink';
-import { STATUS_LABELS } from '../FastStatusCard';
+import { statusLabel } from '../FastStatusCard';
+import { locale, t } from '../i18n';
 import { loadOverrides } from '../storage/overrides';
 import { loadRamadanContext } from '../storage/ramadan';
 import { loadDeclaredStatuses } from '../storage/statuses';
@@ -11,7 +12,8 @@ import { usePlanVersions } from '../usePlanVersions';
 import { Loading, radius, Screen, space, statusColors, Text, type, useColors } from '../ui';
 import { useStored } from '../useStored';
 
-const WEEKDAYS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+// Monday first, in both languages; 1 January 2024 was a Monday.
+const weekdays = () => Array.from({ length: 7 }, (_, i) => new Date(2024, 0, i + 1).toLocaleDateString(locale(), { weekday: 'narrow' }));
 
 /** Month-by-month calendar: each day has the colour of the status of the Fast that ends that day. */
 export default function HistoryScreen() {
@@ -26,27 +28,27 @@ export default function HistoryScreen() {
 
   const now = new Date();
   const days = monthDays(versions, month.getFullYear(), month.getMonth(), now, declared, overrides, ramadan ?? undefined);
-  const leading = (month.getDay() + 6) % 7; // Monday first, as on a French calendar.
-  const title = month.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+  const leading = (month.getDay() + 6) % 7; // Monday first.
+  const title = month.toLocaleDateString(locale(), { month: 'long', year: 'numeric' });
   const isThisMonth = month.getFullYear() === now.getFullYear() && month.getMonth() === now.getMonth();
   const move = (by: number) => setMonth(new Date(month.getFullYear(), month.getMonth() + by, 1));
 
   return (
     <Screen scroll>
       <View style={styles.header}>
-        <Pressable onPress={() => move(-1)} accessibilityRole="button" accessibilityLabel="Mois précédent" style={styles.nav}>
+        <Pressable onPress={() => move(-1)} accessibilityRole="button" accessibilityLabel={t('history.previousMonth')} style={styles.nav}>
           <RNText style={[styles.navText, { color: c.text }]}>‹</RNText>
         </Pressable>
         <Text variant="title" style={styles.title}>
           {title}
         </Text>
-        <Pressable onPress={() => move(1)} accessibilityRole="button" accessibilityLabel="Mois suivant" style={styles.nav}>
+        <Pressable onPress={() => move(1)} accessibilityRole="button" accessibilityLabel={t('history.nextMonth')} style={styles.nav}>
           <RNText style={[styles.navText, { color: c.text }]}>›</RNText>
         </Pressable>
       </View>
 
       <View style={styles.grid}>
-        {WEEKDAYS.map((w, i) => (
+        {weekdays().map((w, i) => (
           <Text key={i} variant="small" style={[styles.cell, styles.weekday]}>
             {w}
           </Text>
@@ -56,7 +58,11 @@ export default function HistoryScreen() {
         ))}
         {days.map(({ day, fast, status }) => {
           const today = isThisMonth && day === now.getDate();
-          const label = `${day} ${title}${today ? ", aujourd'hui" : ''} : ${status ? STATUS_LABELS[status] : 'pas de Fast'}${fast?.ramadan ? ', Ramadan' : ''}`;
+          const label = t('history.dayA11y', {
+            day,
+            month: `${title}${today ? `, ${t('history.today')}` : ''}`,
+            status: `${status ? statusLabel(status) : t('history.noFast')}${fast?.ramadan ? ', Ramadan' : ''}`,
+          });
           return (
             <View key={day} style={[styles.cell, today && { borderWidth: 2, borderColor: c.text, borderRadius: radius.pill }]}>
               <Pressable
@@ -79,7 +85,7 @@ export default function HistoryScreen() {
         {(['completed', 'broken', 'skipped'] as const).map((s) => (
           <View key={s} style={styles.legendItem}>
             <View style={[styles.swatch, { backgroundColor: colors[s].fill }]} />
-            <Text variant="small">{STATUS_LABELS[s]}</Text>
+            <Text variant="small">{statusLabel(s)}</Text>
           </View>
         ))}
         <View style={styles.legendItem}>

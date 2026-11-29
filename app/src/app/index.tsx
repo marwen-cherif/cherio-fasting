@@ -5,6 +5,7 @@ import { currentState, currentStreak, declaredFor, fastStartingNow, latestStarte
 import { EditFastLink } from '../EditFastLink';
 import { FastStatusCard } from '../FastStatusCard';
 import { duration } from '../format';
+import { errorText, t } from '../i18n';
 import { PermissionsWarning } from '../PermissionsWarning';
 import { rescheduleNotifications } from '../notifications';
 import { loadOverrides, saveOverride } from '../storage/overrides';
@@ -42,13 +43,13 @@ export default function Home() {
   // When the user starts fasting before the planned time: the next Fast starts now.
   const startNow = async () => {
     const result = fastStartingNow(versions, new Date(), declared, overrides, ramadan);
-    if ('error' in result) return Alert.alert('Le Fast ne peut pas commencer maintenant', result.error);
+    if ('error' in result) return Alert.alert(t('home.cantStart'), errorText(result.error));
     try {
       await saveOverride(result.override);
       rescheduleNotifications();
       reloadOverrides();
     } catch (e) {
-      Alert.alert("Le Fast n'a pas pu être enregistré", String(e));
+      Alert.alert(t('common.fastNotSaved'), String(e));
     }
   };
 
@@ -57,58 +58,56 @@ export default function Home() {
       <PermissionsWarning />
       {state.kind === 'fasting' && (
         <>
-          <Counter label="Fast en cours" tone="fast" ms={state.remainingMs} accessibilityLabel={`Temps restant ${duration(state.remainingMs)}`} />
-          <Text variant="muted">restant · écoulé {duration(state.elapsedMs)}</Text>
+          <Counter label={t('home.fasting')} tone="fast" ms={state.remainingMs} accessibilityLabel={t('home.timeLeft', { duration: duration(state.remainingMs) })} />
+          <Text variant="muted">{t('home.leftElapsed', { duration: duration(state.elapsedMs) })}</Text>
           <ProgressBar start={state.fast.start} end={state.fast.end} now={now} tone="fast" />
-          <EditFastLink fast={state.fast} label="Modifier ce Fast" />
-          {after?.kind === 'eating' && <EditFastLink fast={after.nextFast} label="Modifier le Fast suivant" />}
+          <EditFastLink fast={state.fast} label={t('home.editThisFast')} />
+          {after?.kind === 'eating' && <EditFastLink fast={after.nextFast} label={t('home.editFollowingFast')} />}
         </>
       )}
       {state.kind === 'eating' && (
         <>
           <Counter
-            label="Eating window"
+            label={t('home.eatingWindow')}
             tone="eating"
             ms={state.untilNextFastMs}
-            accessibilityLabel={`Prochain Fast dans ${duration(state.untilNextFastMs)}`}
+            accessibilityLabel={t('home.nextFastIn', { duration: duration(state.untilNextFastMs) })}
           />
-          <Text variant="muted">avant le prochain Fast</Text>
+          <Text variant="muted">{t('home.untilNextFast')}</Text>
           {eatingSince && eatingSince <= now ? (
             <ProgressBar start={eatingSince} end={state.nextFast.start} now={now} tone="eating" />
           ) : (
             <DateTime date={state.nextFast.start} end={state.nextFast.end} now={now} />
           )}
-          <Button label="Je commence mon Fast maintenant" variant="secondary" onPress={startNow} />
-          <EditFastLink fast={state.nextFast} label="Modifier le prochain Fast" />
+          <Button label={t('home.startNow')} variant="secondary" onPress={startNow} />
+          <EditFastLink fast={state.nextFast} label={t('home.editNextFast')} />
         </>
       )}
       {state.kind === 'none' && (
         <Text variant="label" style={{ textAlign: 'center' }}>
-          {versions.length === 0 ? 'Aucun Plan pour le moment.' : 'Aucun Fast prévu : choisis au moins un jour.'}
+          {versions.length === 0 ? t('home.noPlan') : t('home.noFast')}
         </Text>
       )}
 
       {versions.length > 0 && streak !== undefined && (
-        <Text variant="muted">
-          Série : {streak} Fast{streak > 1 ? 's' : ''} Completed d'affilée
-        </Text>
+        <Text variant="muted">{t('home.streak', { count: streak })}</Text>
       )}
 
       {latest && <FastStatusCard key={latest.plannedStart.getTime()} fast={latest} declared={declared} now={now} onChange={reloadDeclared} />}
 
       {pending && (
         <Text variant="muted">
-          Nouveau Plan à partir de <DateTime date={pending.effectiveFrom} now={now} />
+          {t('home.newPlanFrom')} <DateTime date={pending.effectiveFrom} now={now} />
         </Text>
       )}
 
       <Link href="/plan" asChild>
-        <Button label={versions.length === 0 ? 'Configurer mon Plan' : 'Modifier mon Plan'} style={{ marginTop: space[8] }} />
+        <Button label={versions.length === 0 ? t('home.setUpPlan') : t('home.editPlan')} style={{ marginTop: space[8] }} />
       </Link>
-      <TextLink href="/history">Historique</TextLink>
-      <TextLink href="/stats">Statistiques</TextLink>
-      <TextLink href="/reminders">Reminders</TextLink>
-      <TextLink href="/settings">Réglages</TextLink>
+      <TextLink href="/history">{t('screens.history')}</TextLink>
+      <TextLink href="/stats">{t('screens.stats')}</TextLink>
+      <TextLink href="/reminders">{t('screens.reminders')}</TextLink>
+      <TextLink href="/settings">{t('screens.settings')}</TextLink>
     </Screen>
   );
 }

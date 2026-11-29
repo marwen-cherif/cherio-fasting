@@ -15,7 +15,8 @@ import {
   type TextProps,
   type ViewStyle,
 } from 'react-native';
-import { clock, counterParts, parseClock, relativeDay } from '../format';
+import { clock, counterParts, parseClock } from '../format';
+import { relativeDay } from '../i18n';
 import { radius, space, touchMin, type, useColors } from './theme';
 
 export { radius, space, statusColors, touchMin, type, useColors } from './theme';
@@ -174,7 +175,7 @@ export function Counter({ label, tone, ms, accessibilityLabel }: { label: string
   );
 }
 
-/** "aujourd'hui 19:00": the day muted, the time bold with tabular digits. A range does not repeat the same day. */
+/** "today 19:00": the day muted, the time bold with tabular digits. A range does not repeat the same day. */
 export function DateTime({ date, end, now }: { date: Date; end?: Date; now: Date }) {
   const c = useColors();
   const part = (d: Date, day: string | undefined) => (

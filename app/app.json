@@ -51,7 +51,8 @@
         {
           "locationWhenInUsePermission": "Cherio Fasting utilise ta position pour calculer les horaires de l'Imsak et du maghrib."
         }
-      ]
+      ],
+      "expo-localization"
     ],
     "scheme": "cheriofasting"
   }

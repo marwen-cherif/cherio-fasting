@@ -9,7 +9,8 @@ export type Reminder = {
   paused: boolean;
 } & ({ every: { minutes: number } } | { times: { hour: number; minute: number }[] });
 
-export type ReminderNotification = { at: Date; title: string; body: string };
+/** `when` is the period it rings in: `night` is between Iftar and Suhoor during the Ramadan period. */
+export type ReminderNotification = { at: Date; label: string; when: 'fast' | 'eating' | 'night' };
 
 const DAY_MS = 86_400_000;
 const MINUTE_MS = 60_000;
@@ -76,8 +77,8 @@ export function reminderNotifications(
             }
           }
         }
-        const body = night ? "Entre l'Iftar et le Suhoor" : r.period === 'fast' ? 'Pendant le Fast' : "Pendant l'Eating window";
-        return moments.map((at) => ({ at, title: r.label, body }));
+        const when = night ? ('night' as const) : r.period;
+        return moments.map((at) => ({ at, label: r.label, when }));
       }),
     )
     .filter((n) => n.at > now && n.at <= to)

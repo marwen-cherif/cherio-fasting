@@ -1,6 +1,5 @@
 // Scheduling engine: pure TypeScript, no Expo, React or storage. See GLOSSARY.md for the terms.
 // Times are local wall-clock times, so a Fast keeps its hours across DST changes.
-import { clock, dayAndClock } from '../format';
 import { addDays, dateOf, dayOf, lastDay, type RamadanPeriod } from './ramadan';
 
 export type Plan = {
@@ -145,6 +144,13 @@ export function fastAt(
   return fastsBetween(versions, ...around, overrides, ramadan).find((f) => f.plannedStart.getTime() === plannedStart.getTime());
 }
 
+/** Why new hours for a Fast are refused; the app writes the text. */
+export type OverrideError =
+  | { code: 'endBeforeStart' | 'tooLong' }
+  | { code: 'brokenOutside'; brokenAt: Date }
+  | { code: 'overlap'; start: Date };
+export type StartNowError = OverrideError | { code: 'alreadyFasting' | 'noFast' | 'tooFar' };
+
 /** Why new hours for a Fast are refused, or undefined if they are fine. Two Fasts never overlap. */
 export function overrideError(
   versions: PlanVersion[],
@@ -152,19 +158,19 @@ export function overrideError(
   changed: FastOverride,
   declared: DeclaredStatus[] = [],
   ramadan?: RamadanContext,
-): string | undefined {
-  if (changed.end <= changed.start) return 'La fin du Fast doit être après son début.';
+): OverrideError | undefined {
+  if (changed.end <= changed.start) return { code: 'endBeforeStart' };
   // The time of a Broken is entered as a time of day, which needs a Fast shorter than a day.
-  if (changed.end.getTime() - changed.start.getTime() >= DAY_MS) return 'Un Fast dure moins de 24 heures.';
+  if (changed.end.getTime() - changed.start.getTime() >= DAY_MS) return { code: 'tooLong' };
   const mine = declaredFor(changed, declared);
   if (mine?.status === 'broken' && (mine.brokenAt < changed.start || mine.brokenAt > changed.end)) {
-    return `L'heure du Broken (${clock(mine.brokenAt)}) doit rester dans le Fast.`;
+    return { code: 'brokenOutside', brokenAt: mine.brokenAt };
   }
   const others = fastsBetween(versions, changed.start, changed.end, overrides, ramadan)
     .filter((f) => !sameFast(f, changed))
     .flatMap((f) => asLived(f, declared) ?? []);
   const overlap = others.find((f) => f.start < changed.end && f.end > changed.start);
-  return overlap && `Ce Fast chevaucherait celui qui commence ${dayAndClock(overlap.start)}.`;
+  return overlap && { code: 'overlap', start: overlap.start };
 }
 
 export type CalendarDay = { day: number; fast?: Fast; status?: FastStatus };
@@ -305,12 +311,12 @@ export function fastStartingNow(
   declared: DeclaredStatus[] = [],
   overrides: FastOverride[] = [],
   ramadan?: RamadanContext,
-): { override: FastOverride } | { error: string } {
+): { override: FastOverride } | { error: StartNowError } {
   const state = currentState(versions, now, declared, overrides, ramadan);
-  if (state.kind === 'fasting') return { error: 'Un Fast est déjà en cours.' };
-  if (state.kind === 'none') return { error: 'Aucun Fast prévu.' };
+  if (state.kind === 'fasting') return { error: { code: 'alreadyFasting' } };
+  if (state.kind === 'none') return { error: { code: 'noFast' } };
   if (state.nextFast.end.getTime() - now.getTime() >= DAY_MS) {
-    return { error: 'Le prochain Fast est trop loin pour commencer maintenant.' };
+    return { error: { code: 'tooFar' } };
   }
   const override = { plannedStart: state.nextFast.plannedStart, start: now, end: state.nextFast.end };
   const error = overrideError(versions, overrides, override, declared, ramadan);
