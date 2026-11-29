@@ -37,3 +37,16 @@ describe('en français', () => {
     expect(hours(90)).toBe('1,5');
   });
 });
+
+describe('the menu of Home', () => {
+  afterAll(() => i18n.changeLanguage('fr'));
+
+  it.each([
+    ['fr', 'Ouvrir le menu', 'Fermer le menu'],
+    ['en', 'Open menu', 'Close menu'],
+  ])('has spoken labels in %s', (language, open, close) => {
+    i18n.changeLanguage(language);
+    expect(i18n.t('menu.open')).toBe(open);
+    expect(i18n.t('menu.close')).toBe(close);
+  });
+});

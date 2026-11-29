@@ -25,12 +25,12 @@ export default {
     reminders: 'Reminders',
     reminder: 'Reminder',
   },
+  menu: { open: 'Open menu', close: 'Close menu' },
   home: {
     fasting: 'Fast in progress',
     timeLeft: 'Time left {{duration}}',
     leftElapsed: 'left · elapsed {{duration}}',
     editThisFast: 'Edit this fast',
-    editFollowingFast: 'Edit the next fast',
     eatingWindow: 'Eating window',
     nextFastIn: 'Next fast in {{duration}}',
     untilNextFast: 'until the next fast',
