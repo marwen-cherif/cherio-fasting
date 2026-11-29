@@ -2,9 +2,10 @@
 // ready for sync (ADR-0001). Saving a Plan adds a version; it never rewrites past ones.
 import { randomUUID } from 'expo-crypto';
 import type { ProtocolId } from '../engine/protocols';
-import { effectiveFromForNewPlan, type Plan, type PlanVersion } from '../engine/schedule';
+import { effectiveFromForNewPlan, startAfterPreviousFast, type Plan, type PlanVersion } from '../engine/schedule';
 import { db } from './db';
-import { loadOverrides } from './overrides';
+import { loadOverrides, writeOverride } from './overrides';
+import { loadDeclaredStatuses } from './statuses';
 import { loadRamadanContext } from './ramadan';
 
 export type StoredPlanVersion = PlanVersion & { protocol: ProtocolId };
@@ -34,14 +35,26 @@ export async function loadPlanVersions(): Promise<StoredPlanVersion[]> {
 
 export async function savePlan(protocol: ProtocolId, plan: Plan, now = new Date()): Promise<void> {
   const database = await db();
+  const [versions, overrides, declared] = await Promise.all([loadPlanVersions(), loadOverrides(), loadDeclaredStatuses()]);
   const ramadan = (await loadRamadanContext()) ?? undefined;
-  const effectiveFrom = effectiveFromForNewPlan(await loadPlanVersions(), plan, now, await loadOverrides(), ramadan);
+  const effectiveFrom = effectiveFromForNewPlan(versions, plan, now, overrides, ramadan, declared);
+  // The new Plan replaces every version that has not taken effect yet, and any that takes effect after it
+  // (a Plan saved a moment earlier, when the new one takes over with its Fast already on).
+  const replaced = (from: Date) => from > now || from >= effectiveFrom;
+  // A new Plan can take over with its Fast already on: it then starts when the previous Fast ended.
+  const moved = startAfterPreviousFast(
+    [...versions.filter((v) => !replaced(v.effectiveFrom)), { plan, effectiveFrom }],
+    now,
+    overrides.filter((o) => o.plannedStart < effectiveFrom),
+    ramadan,
+    declared,
+  );
   await database.withTransactionAsync(async () => {
-    // A version that has not taken effect yet is replaced by the new one.
     await database.runAsync(
-      'UPDATE plan_versions SET deleted = 1, updated_at = ? WHERE deleted = 0 AND effective_from > ?',
+      'UPDATE plan_versions SET deleted = 1, updated_at = ? WHERE deleted = 0 AND (effective_from > ? OR effective_from >= ?)',
       now.getTime(),
       now.getTime(),
+      effectiveFrom.getTime(),
     );
     // The new Plan owns the Fasts from effectiveFrom on: their single-day changes no longer apply.
     await database.runAsync(
@@ -61,5 +74,6 @@ export async function savePlan(protocol: ProtocolId, plan: Plan, now = new Date(
       effectiveFrom.getTime(),
       now.getTime(),
     );
+    if (moved) await writeOverride(database, moved, now);
   });
 }

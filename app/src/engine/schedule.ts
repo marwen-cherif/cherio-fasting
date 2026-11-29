@@ -56,6 +56,13 @@ export type FastStatus = 'planned' | 'inProgress' | 'completed' | 'broken' | 'sk
 export const declaredFor = (fast: Fast, declared: DeclaredStatus[]) =>
   declared.find((d) => d.fastStart.getTime() === fast.plannedStart.getTime());
 
+/** The Fast as it was lived: a Broken one ends at its Broken time, a Skipped one did not happen. */
+export function asLived(fast: Fast, declared: DeclaredStatus[]): Fast | undefined {
+  const mine = declaredFor(fast, declared);
+  if (!mine) return fast;
+  return mine.status === 'broken' ? { ...fast, end: mine.brokenAt } : undefined;
+}
+
 /** A Fast is Completed at its planned end unless the user declared it Broken or Skipped. */
 export function statusOf(fast: Fast, declared: DeclaredStatus[], now: Date): FastStatus {
   const status = declaredFor(fast, declared)?.status;
@@ -153,7 +160,9 @@ export function overrideError(
   if (mine?.status === 'broken' && (mine.brokenAt < changed.start || mine.brokenAt > changed.end)) {
     return `L'heure du Broken (${clock(mine.brokenAt)}) doit rester dans le Fast.`;
   }
-  const others = fastsBetween(versions, changed.start, changed.end, overrides, ramadan).filter((f) => !sameFast(f, changed));
+  const others = fastsBetween(versions, changed.start, changed.end, overrides, ramadan)
+    .filter((f) => !sameFast(f, changed))
+    .flatMap((f) => asLived(f, declared) ?? []);
   const overlap = others.find((f) => f.start < changed.end && f.end > changed.start);
   return overlap && `Ce Fast chevaucherait celui qui commence ${dayAndClock(overlap.start)}.`;
 }
@@ -272,12 +281,58 @@ export function effectiveFromForNewPlan(
   now: Date,
   overrides: FastOverride[] = [],
   ramadan?: RamadanContext,
+  declared: DeclaredStatus[] = [],
 ): Date {
   const versions = allVersions.filter((v) => v.effectiveFrom <= now);
   if (versions.length === 0) {
     const state = currentState([{ plan, effectiveFrom: new Date(0) }], now);
     return state.kind === 'fasting' ? state.fast.start : now;
   }
-  const state = currentState(versions, now, [], overrides, ramadan);
-  return state.kind === 'fasting' ? state.fast.end : now;
+  const state = currentState(versions, now, declared, overrides, ramadan);
+  if (state.kind === 'fasting') return state.fast.end;
+  // During an Eating window, the new Plan's own Fast may already be on: it takes over from that Fast's
+  // planned start, so the Fast is not lost (startAfterPreviousFast keeps it clear of the previous one).
+  const own = currentState([{ plan, effectiveFrom: new Date(0) }], now, [], [], ramadan);
+  const previous = latestStartedFast(versions, now, overrides, ramadan);
+  if (own.kind !== 'fasting' || (previous && previous.plannedStart >= own.fast.plannedStart)) return now;
+  return own.fast.plannedStart;
+}
+
+/** The next Fast, starting now: for when the user starts fasting before its planned time. Save it as an override. */
+export function fastStartingNow(
+  versions: PlanVersion[],
+  now: Date,
+  declared: DeclaredStatus[] = [],
+  overrides: FastOverride[] = [],
+  ramadan?: RamadanContext,
+): { override: FastOverride } | { error: string } {
+  const state = currentState(versions, now, declared, overrides, ramadan);
+  if (state.kind === 'fasting') return { error: 'Un Fast est déjà en cours.' };
+  if (state.kind === 'none') return { error: 'Aucun Fast prévu.' };
+  if (state.nextFast.end.getTime() - now.getTime() >= DAY_MS) {
+    return { error: 'Le prochain Fast est trop loin pour commencer maintenant.' };
+  }
+  const override = { plannedStart: state.nextFast.plannedStart, start: now, end: state.nextFast.end };
+  const error = overrideError(versions, overrides, override, declared, ramadan);
+  return error ? { error } : { override };
+}
+
+/**
+ * The Fast in progress, moved to start when the previous Fast ended, when they overlap. That happens
+ * when a new Plan takes over with a Fast already on (effectiveFromForNewPlan): save it as an override.
+ */
+export function startAfterPreviousFast(
+  versions: PlanVersion[],
+  now: Date,
+  overrides: FastOverride[] = [],
+  ramadan?: RamadanContext,
+  declared: DeclaredStatus[] = [],
+): FastOverride | undefined {
+  // Two days back reach the previous Fast: a Fast lasts under a day.
+  const started = fastsBetween(versions, new Date(now.getTime() - 2 * DAY_MS), now, overrides, ramadan)
+    .filter((f) => f.start <= now)
+    .flatMap((f) => asLived(f, declared) ?? []);
+  const [previous, current] = started.slice(-2);
+  if (!previous || !current || current.end <= now || previous.end <= current.start) return undefined;
+  return { plannedStart: current.plannedStart, start: previous.end, end: current.end };
 }

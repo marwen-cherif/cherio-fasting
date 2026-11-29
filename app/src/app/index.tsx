@@ -1,11 +1,13 @@
 import { Link } from 'expo-router';
 import { useMemo } from 'react';
-import { currentState, currentStreak, declaredFor, latestStartedFast } from '../engine/schedule';
+import { Alert } from 'react-native';
+import { currentState, currentStreak, declaredFor, fastStartingNow, latestStartedFast } from '../engine/schedule';
 import { EditFastLink } from '../EditFastLink';
 import { FastStatusCard } from '../FastStatusCard';
 import { duration } from '../format';
 import { PermissionsWarning } from '../PermissionsWarning';
-import { loadOverrides } from '../storage/overrides';
+import { rescheduleNotifications } from '../notifications';
+import { loadOverrides, saveOverride } from '../storage/overrides';
 import { loadRamadanContext } from '../storage/ramadan';
 import { loadDeclaredStatuses } from '../storage/statuses';
 import { Button, Counter, DateTime, Link as TextLink, Loading, ProgressBar, Screen, space, Text } from '../ui';
@@ -16,7 +18,7 @@ import { useStored } from '../useStored';
 export default function Home() {
   const versions = usePlanVersions();
   const [declared, reloadDeclared] = useStored(loadDeclaredStatuses);
-  const [overrides] = useStored(loadOverrides);
+  const [overrides, reloadOverrides] = useStored(loadOverrides);
   const [ramadanContext] = useStored(loadRamadanContext);
   const ramadan = ramadanContext ?? undefined;
   const now = useNow();
@@ -36,6 +38,19 @@ export default function Home() {
   // The Eating window opened when the latest Fast ended, or when it was broken.
   const mine = latest && declaredFor(latest, declared);
   const eatingSince = latest && (mine?.status === 'broken' ? mine.brokenAt : latest.end);
+
+  // When the user starts fasting before the planned time: the next Fast starts now.
+  const startNow = async () => {
+    const result = fastStartingNow(versions, new Date(), declared, overrides, ramadan);
+    if ('error' in result) return Alert.alert('Le Fast ne peut pas commencer maintenant', result.error);
+    try {
+      await saveOverride(result.override);
+      rescheduleNotifications();
+      reloadOverrides();
+    } catch (e) {
+      Alert.alert("Le Fast n'a pas pu être enregistré", String(e));
+    }
+  };
 
   return (
     <Screen centered>
@@ -63,7 +78,8 @@ export default function Home() {
           ) : (
             <DateTime date={state.nextFast.start} end={state.nextFast.end} now={now} />
           )}
-          <EditFastLink fast={state.nextFast} label="Modifier ce Fast" />
+          <Button label="Je commence mon Fast maintenant" variant="secondary" onPress={startNow} />
+          <EditFastLink fast={state.nextFast} label="Modifier le prochain Fast" />
         </>
       )}
       {state.kind === 'none' && (
