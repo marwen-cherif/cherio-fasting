@@ -14,6 +14,10 @@ https://github.com/marwen-cherif/cherio-fasting is **public**: everything commit
 
 ## Agent skills
 
+### Workflow
+
+Features go through the `cherio-workflow` plugin: `/feature` (idea to pull request, on OpenSpec), `/briefing` (the owner's decision round), `/pilot`, `/auto-feature`, `/pr`. Project settings: `docs/agents/workflow.md`. Specs: `openspec/`.
+
 ### Issue tracker
 
 Issues are tracked in this repo's GitHub Issues, via the `gh` CLI. See `docs/agents/issue-tracker.md`.

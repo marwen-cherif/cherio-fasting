@@ -1,0 +1,38 @@
+schema: spec-driven
+
+context: |
+  Cherio Fasting : application personnelle de jeûne (Expo / React Native, Android) et petit serveur Rust
+  (axum, sqlx, PostgreSQL) qui ne sert qu'à sauvegarder et synchroniser.
+
+  À savoir avant d'écrire un artifact :
+    - Dépôt public : jamais de secret ni de donnée personnelle, nulle part (AGENTS.md).
+    - Le téléphone est la source de vérité (docs/adr/0001). Les notifications sont locales (docs/adr/0002).
+    - Le vocabulaire vient de GLOSSARY.md : noms canoniques dans le code, Libellés à l'écran.
+    - Les réglages du flux (vérifications, recette, prototype, zones protégées) sont dans docs/agents/workflow.md.
+
+  Les specs de openspec/specs/ décrivent le comportement observable ACTUEL. Si une ADR et le code divergent,
+  le code fait foi : noter l'écart dans la proposition.
+
+  Langue : tous les artifacts sont rédigés en FRANÇAIS. Ces mots réservés d'OpenSpec restent en anglais,
+  car ils sont analysés : « ## Purpose », « ## Requirements », « ### Requirement: », « #### Scenario: »,
+  SHALL, MUST, SHOULD, MAY, GIVEN, WHEN, THEN, AND. Chaque exigence contient SHALL ou MUST.
+  Les identifiants techniques restent tels quels.
+
+rules:
+  proposal:
+    - 'Si le change porte des issues GitHub, la première ligne est `Issues : #n, #m`, et chacune reçoit le label `change:<nom du change>` (`docs/agents/issue-tracker.md`, « Issue ↔ change link »).'
+  design:
+    - 'Si le change touche un écran, citer `prototype.md` (le lien du prototype Design validé et ce qui a été validé, écran par écran).'
+    - "Terminer par une section `## Plan de test` en deux parties. « Tests automatisés » : les points de test (seams) où les tests vérifieront le comportement, le plus haut possible et le moins nombreux possible (idéalement un seul), avec le type de test. « Recette manuelle » : un tableau, une ligne par scénario de la spec, avec le scénario, la pile (« Recette » de `docs/agents/workflow.md` : moteur, serveur ou écran), les actions et le résultat attendu, observable. Un scénario impossible à jouer sans le téléphone est signalé comme tel. Jamais de mot de passe ni de token."
+  tasks:
+    - "Découper en tranches verticales : chaque tâche de premier niveau traverse toutes les couches nécessaires (moteur, stockage, écran, serveur, tests) et se vérifie seule. La préparation du code (prefactoring) vient en premier."
+
+operations:
+  apply:
+    guidance:
+      - 'Implement on a dedicated branch named `feat/<change-name>` for a new capability, enhancement or refactor, or `fix/<change-name>` when the change repairs a defect. The prefix must match the Conventional Commit type of the commit and the PR.'
+      - 'Create that branch off the latest `origin/main`, in a dedicated git worktree, never in the main checkout (parallel sessions share it): `git worktree add "<main checkout>/.claude/worktrees/<change-name>" -b "<prefix>/<change-name>" origin/main`, then the bootstrap of « Worktrees » in `docs/agents/workflow.md`. Reuse the session worktree when the session already started in one; never `git switch` in the main checkout, and never create the branch through `EnterWorktree` (it forces a `claude/*` name).'
+      - "The change was planned in the main checkout's `openspec/changes/<change-name>/`, uncommitted, so a new worktree does not have it. Move it: copy the folder into the worktree, check the copy with `diff -r`, then delete the main checkout's copy so the change lives in one place, and say so. Skip this when the worktree already has the change."
+      - 'Build test-first with the `mattpocock-skills:tdd` skill at the seams listed under « Plan de test » in `design.md`. For a failure you cannot explain in one step, use `mattpocock-skills:diagnosing-bugs`.'
+      - 'Do not commit or push during apply: the `pr` skill of the `cherio-workflow` plugin owns commits, pushes and pull requests.'
+      - 'Once every task is complete, run the review loop of `review.md` in the `feature` skill of the `cherio-workflow` plugin on the uncommitted working tree before reporting completion. It is mandatory. Fix confirmed findings within the scope of the change; surface the others; report the outcome of each round.'
