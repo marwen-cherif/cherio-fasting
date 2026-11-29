@@ -64,8 +64,8 @@ describe('reminderNotifications', () => {
     expect(times(reminderNotifications([tea], mondays, at(2026, 3, 3, 8), 2))).toEqual([at(2026, 3, 3, 16), at(2026, 3, 4, 16)]);
   });
 
-  it('never rings a Fast Reminder during a Ramadan Fast, and follows the Ramadan Eating window', () => {
-    // 1447: 18 February → 19 March 2026. Imsak 06:00, Iftar 18:30.
+  describe('during a Ramadan period', () => {
+    // 1447: 18 February → 19 March 2026, Eid on 20 March. Imsak 06:00, Iftar 18:30.
     const ramadan: RamadanContext = {
       periods: [{ hijriYear: 1447, start: '2026-02-18', days: 30 }],
       times: (day) => ({
@@ -74,8 +74,45 @@ describe('reminderNotifications', () => {
       }),
     };
     const snack: Reminder = { id: 'r3', label: 'Collation', period: 'eating', paused: false, times: [{ hour: 22, minute: 0 }, { hour: 12, minute: 0 }] };
+    const noon: Reminder = { id: 'r5', label: 'Eau', period: 'fast', paused: false, times: [{ hour: 12, minute: 0 }, { hour: 23, minute: 0 }] };
 
-    expect(reminderNotifications([water], omadAlways, at(2026, 3, 2, 8), 1, [], [], ramadan)).toEqual([]);
-    expect(times(reminderNotifications([snack], omadAlways, at(2026, 3, 2, 8), 1, [], [], ramadan))).toEqual([at(2026, 3, 2, 22)]);
+    it('rings no Reminder between Imsak and Iftar', () => {
+      const list = reminderNotifications([water, snack, noon], omadAlways, at(2026, 3, 2, 0), 3, [], [], ramadan);
+
+      expect(list.length).toBeGreaterThan(0);
+      for (const { at: t } of list) {
+        const minutes = t.getHours() * 60 + t.getMinutes();
+        expect(minutes < 6 * 60 || minutes >= 18 * 60 + 30).toBe(true);
+      }
+    });
+
+    it('moves the Fast Reminders between Iftar and Suhoor', () => {
+      // The night of 2 March: Iftar at 18:30, Imsak on 3 March at 06:00.
+      const list = reminderNotifications([water], omadAlways, at(2026, 3, 2, 8), 1, [], [], ramadan);
+
+      expect(times(list)).toEqual([20, 22, 24, 26, 28].map((h) => at(2026, 3, 2, h, 30)));
+      expect(list[0]).toMatchObject({ title: "Boire de l'eau", body: "Entre l'Iftar et le Suhoor" });
+      expect(times(reminderNotifications([noon], omadAlways, at(2026, 3, 2, 8), 1, [], [], ramadan))).toEqual([at(2026, 3, 2, 23)]);
+    });
+
+    it('rings the Fast Reminders on the night of the first Suhoor, before day 1', () => {
+      // The last Plan Fast ends on 17 February at 19:00 (the Plan is paused from 18 February), Imsak on day 1 at 06:00.
+      expect(times(reminderNotifications([noon], omadAlways, at(2026, 2, 17, 8), 1, [], [], ramadan))).toEqual([at(2026, 2, 17, 12), at(2026, 2, 17, 23)]);
+      // Fasts on Mondays only: the last Plan Fast ends on Monday 16 February, but the night starts at the eve's Iftar.
+      const mondays: PlanVersion[] = [{ plan: { ...omad, days: [1] }, effectiveFrom: at(2000, 1, 1) }];
+      expect(times(reminderNotifications([noon], mondays, at(2026, 2, 17, 0), 1, [], [], ramadan))).toEqual([at(2026, 2, 17, 23)]);
+    });
+
+    it('keeps the Eating window Reminders on the night from Iftar to Imsak', () => {
+      expect(times(reminderNotifications([snack], omadAlways, at(2026, 3, 2, 8), 1, [], [], ramadan))).toEqual([at(2026, 3, 2, 22)]);
+    });
+
+    it('goes back to the normal periods after Eid, with no setting to change', () => {
+      const after = at(2026, 3, 21, 8);
+      const list = reminderNotifications([water, snack, noon], omadAlways, after, 2, [], [], ramadan);
+
+      expect(list).toEqual(reminderNotifications([water, snack, noon], omadAlways, after, 2));
+      expect(list.some((n) => n.body === 'Pendant le Fast')).toBe(true);
+    });
   });
 });

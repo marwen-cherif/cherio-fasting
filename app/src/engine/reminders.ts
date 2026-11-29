@@ -26,12 +26,24 @@ function periods(
   declared: DeclaredStatus[],
   overrides: FastOverride[],
   ramadan?: RamadanContext,
-): { start: Date; end: Date }[] {
+): { start: Date; end: Date; night?: true }[] {
   // A week and a day on each side finds the Fasts around the Eating windows that touch [now, to].
   const around = [new Date(now.getTime() - 8 * DAY_MS), new Date(to.getTime() + 8 * DAY_MS)] as const;
-  const fasts = fastsBetween(versions, ...around, overrides, ramadan).flatMap((f) => asLived(f, declared) ?? []);
-  // No drinking during a Ramadan Fast: a Fast Reminder stays quiet then (ticket #13 moves it after Iftar).
-  if (period === 'fast') return fasts.filter((f) => !f.ramadan);
+  const planned = fastsBetween(versions, ...around, overrides, ramadan);
+  const fasts = planned.flatMap((f) => asLived(f, declared) ?? []);
+  if (period === 'fast' && ramadan) {
+    // No drinking during a Ramadan Fast: a Fast Reminder moves to each night that ends at a Suhoor, from
+    // Iftar (on the eve of day 1, the Iftar time of that day) to Imsak. Declared statuses do not move Iftar.
+    const nights = planned.slice(1).flatMap((next, i) => {
+      if (!next.ramadan) return [];
+      const d = next.plannedStart;
+      const eve = ramadan.times(new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1)).iftar;
+      const start = planned[i].ramadan || planned[i].end > eve ? planned[i].end : eve;
+      return [{ start, end: next.start, night: true as const }];
+    });
+    return [...fasts.filter((f) => !f.ramadan), ...nights];
+  }
+  if (period === 'fast') return fasts;
   return fasts.slice(1).map((next, i) => ({ start: fasts[i].end, end: next.start }));
 }
 
@@ -49,7 +61,7 @@ export function reminderNotifications(
   return reminders
     .filter((r) => !r.paused)
     .flatMap((r) =>
-      periods(r.period, versions, now, to, declared, overrides, ramadan).flatMap(({ start, end }) => {
+      periods(r.period, versions, now, to, declared, overrides, ramadan).flatMap(({ start, end, night }) => {
         const moments: Date[] = [];
         if ('every' in r) {
           for (let t = start.getTime() + r.every.minutes * MINUTE_MS; t < end.getTime(); t += r.every.minutes * MINUTE_MS) {
@@ -64,7 +76,8 @@ export function reminderNotifications(
             }
           }
         }
-        return moments.map((at) => ({ at, title: r.label, body: r.period === 'fast' ? 'Pendant le Fast' : "Pendant l'Eating window" }));
+        const body = night ? "Entre l'Iftar et le Suhoor" : r.period === 'fast' ? 'Pendant le Fast' : "Pendant l'Eating window";
+        return moments.map((at) => ({ at, title: r.label, body }));
       }),
     )
     .filter((n) => n.at > now && n.at <= to)
