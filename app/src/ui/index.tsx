@@ -1,8 +1,9 @@
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
-import { Link as RouterLink, type LinkProps } from 'expo-router';
-import type { ReactNode } from 'react';
+import { Link as RouterLink, router, type Href, type LinkProps } from 'expo-router';
+import { useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -15,8 +16,9 @@ import {
   type TextProps,
   type ViewStyle,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { clock, counterParts, parseClock } from '../format';
-import { relativeDay } from '../i18n';
+import { relativeDay, t } from '../i18n';
 import { radius, space, touchMin, type, useColors } from './theme';
 
 export { radius, space, statusColors, touchMin, type, useColors } from './theme';
@@ -127,6 +129,70 @@ export function Card({ children, style }: { children: ReactNode; style?: StylePr
 export function Link({ style, ...props }: LinkProps) {
   const c = useColors();
   return <RouterLink {...props} style={[type.body, styles.link, { color: c.accent }, style]} />;
+}
+
+/** Three bars, or a cross: the app has no icon library. */
+function MenuIcon({ cross }: { cross?: boolean }) {
+  const c = useColors();
+  const bar = [styles.bar, { backgroundColor: c.text }];
+  return cross ? (
+    <View style={styles.cross}>
+      <View style={[bar, styles.crossBar, { transform: [{ rotate: '45deg' }] }]} />
+      <View style={[bar, styles.crossBar, { transform: [{ rotate: '-45deg' }] }]} />
+    </View>
+  ) : (
+    <View style={styles.bars}>
+      <View style={bar} />
+      <View style={bar} />
+      <View style={bar} />
+    </View>
+  );
+}
+
+/** Home's menu button, for the header: opens a panel on the left with one row per screen. */
+export function Menu({ title, items }: { title: string; items: { href: Href; label: string }[] }) {
+  const c = useColors();
+  const insets = useSafeAreaInsets();
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
+  return (
+    <>
+      <Pressable onPress={() => setOpen(true)} style={[styles.iconButton, styles.menuButton]} accessibilityRole="button" accessibilityLabel={t('menu.open')}>
+        <MenuIcon />
+      </Pressable>
+      {/* A plain Modal: a drawer with a swipe gesture would need native modules. Back closes it. */}
+      <Modal visible={open} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={close}>
+        <View style={styles.menuLayout}>
+          <View
+            style={[styles.panel, { backgroundColor: c.surface, borderColor: c.border, paddingTop: insets.top, paddingBottom: insets.bottom }]}
+            accessibilityViewIsModal
+          >
+            <View style={styles.panelHeader}>
+              <Pressable onPress={close} style={styles.iconButton} accessibilityRole="button" accessibilityLabel={t('menu.close')}>
+                <MenuIcon cross />
+              </Pressable>
+              <RNText style={[type.title, { color: c.text }]}>{title}</RNText>
+            </View>
+            <View style={[styles.divider, { backgroundColor: c.border }]} />
+            {items.map(({ href, label }) => (
+              <Pressable
+                key={label}
+                onPress={() => {
+                  close();
+                  router.push(href);
+                }}
+                style={styles.menuItem}
+                accessibilityRole="link"
+              >
+                <RNText style={[type.body, { color: c.text }]}>{label}</RNText>
+              </Pressable>
+            ))}
+          </View>
+          <Pressable onPress={close} style={[styles.fill, { backgroundColor: c.scrim }]} accessibilityRole="button" accessibilityLabel={t('menu.close')} />
+        </View>
+      </Modal>
+    </>
+  );
 }
 
 /** A text input. Hours are picked with a TimeField instead. */
@@ -263,6 +329,18 @@ const styles = StyleSheet.create({
   chipRound: { width: 40, height: 40, paddingHorizontal: 0, alignItems: 'center' },
   card: { alignSelf: 'stretch', borderWidth: 1, borderRadius: radius.md, padding: space[4], gap: 10 },
   link: { textDecorationLine: 'underline', paddingVertical: space[1] },
+  iconButton: { width: touchMin, height: touchMin, alignItems: 'center', justifyContent: 'center' },
+  // Brings the bars in line with the screen margin: the header already insets its left side.
+  menuButton: { marginLeft: -space[3] },
+  bars: { gap: space[1] },
+  bar: { width: 20, height: 2, borderRadius: 1 },
+  cross: { width: 20, height: 20, justifyContent: 'center' },
+  crossBar: { position: 'absolute' },
+  menuLayout: { flex: 1, flexDirection: 'row' },
+  panel: { width: '76%', maxWidth: 320, borderRightWidth: 1 },
+  panelHeader: { height: 56, flexDirection: 'row', alignItems: 'center', gap: space[1], paddingHorizontal: space[1] },
+  divider: { height: 1, marginBottom: space[2] },
+  menuItem: { minHeight: touchMin, paddingHorizontal: space[6], justifyContent: 'center' },
   field: { borderWidth: 1, borderRadius: radius.sm, padding: space[3], fontSize: 18 },
   notice: { alignSelf: 'stretch', borderRadius: radius.md, padding: space[4], gap: space[3] },
   unit: { fontSize: 24, fontWeight: '400' },

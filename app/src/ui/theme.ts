@@ -18,6 +18,8 @@ const light = {
   ramadan: '#8a6414',
   skipped: '#6e736f',
   onSkipped: '#ffffff',
+  /** Dims the screen behind the menu. */
+  scrim: 'rgba(0, 0, 0, 0.45)',
 };
 
 const dark: Colors = {
@@ -36,6 +38,7 @@ const dark: Colors = {
   ramadan: '#e0b85a',
   skipped: '#9aa09b',
   onSkipped: '#121412',
+  scrim: 'rgba(0, 0, 0, 0.6)',
 };
 
 export type Colors = typeof light;

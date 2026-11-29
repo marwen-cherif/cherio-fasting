@@ -5,7 +5,9 @@ import { AppState } from 'react-native';
 import { syncLanguage, t } from '../i18n';
 import { askForNotificationsOnce, rescheduleNotifications } from '../notifications';
 import { useBackgroundSync } from '../sync';
-import { useColors } from '../ui';
+import { Menu, useColors } from '../ui';
+
+const appName = 'Cherio Fasting';
 
 export default function RootLayout() {
   // Android can change the app's language while it runs: the screens are remounted to show it.
@@ -22,6 +24,17 @@ export default function RootLayout() {
   }, []);
   useBackgroundSync();
   const c = useColors();
+  const menu = () => (
+    <Menu
+      title={appName}
+      items={[
+        { href: '/history', label: t('screens.history') },
+        { href: '/stats', label: t('screens.stats') },
+        { href: '/reminders', label: t('screens.reminders') },
+        { href: '/settings', label: t('screens.settings') },
+      ]}
+    />
+  );
 
   return (
     <>
@@ -34,7 +47,7 @@ export default function RootLayout() {
           contentStyle: { backgroundColor: c.background },
         }}
       >
-        <Stack.Screen name="index" options={{ title: 'Cherio Fasting' }} />
+        <Stack.Screen name="index" options={{ title: appName, headerLeft: menu }} />
         <Stack.Screen name="plan" options={{ title: t('screens.plan') }} />
         <Stack.Screen name="settings" options={{ title: t('screens.settings') }} />
         <Stack.Screen name="fast/[plannedStart]" options={{ title: t('screens.fast') }} />

@@ -11,7 +11,7 @@ import { rescheduleNotifications } from '../notifications';
 import { loadOverrides, saveOverride } from '../storage/overrides';
 import { loadRamadanContext } from '../storage/ramadan';
 import { loadDeclaredStatuses } from '../storage/statuses';
-import { Button, Counter, DateTime, Link as TextLink, Loading, ProgressBar, Screen, space, Text } from '../ui';
+import { Button, Counter, DateTime, Loading, ProgressBar, Screen, space, Text } from '../ui';
 import { usePlanVersions } from '../usePlanVersions';
 import { useNow } from '../useNow';
 import { useStored } from '../useStored';
@@ -33,8 +33,6 @@ export default function Home() {
 
   const state = currentState(versions, now, declared, overrides, ramadan);
   const latest = latestStartedFast(versions, now, overrides, ramadan);
-  // The state at the end of the Fast in progress gives the Fast after it.
-  const after = state.kind === 'fasting' ? currentState(versions, state.fast.end, declared, overrides, ramadan) : undefined;
   const pending = versions.find((v) => v.effectiveFrom > now);
   // The Eating window opened when the latest Fast ended, or when it was broken.
   const mine = latest && declaredFor(latest, declared);
@@ -62,7 +60,6 @@ export default function Home() {
           <Text variant="muted">{t('home.leftElapsed', { duration: duration(state.elapsedMs) })}</Text>
           <ProgressBar start={state.fast.start} end={state.fast.end} now={now} tone="fast" />
           <EditFastLink fast={state.fast} label={t('home.editThisFast')} />
-          {after?.kind === 'eating' && <EditFastLink fast={after.nextFast} label={t('home.editFollowingFast')} />}
         </>
       )}
       {state.kind === 'eating' && (
@@ -104,10 +101,6 @@ export default function Home() {
       <Link href="/plan" asChild>
         <Button label={versions.length === 0 ? t('home.setUpPlan') : t('home.editPlan')} style={{ marginTop: space[8] }} />
       </Link>
-      <TextLink href="/history">{t('screens.history')}</TextLink>
-      <TextLink href="/stats">{t('screens.stats')}</TextLink>
-      <TextLink href="/reminders">{t('screens.reminders')}</TextLink>
-      <TextLink href="/settings">{t('screens.settings')}</TextLink>
     </Screen>
   );
 }

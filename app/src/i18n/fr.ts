@@ -29,12 +29,12 @@ export default {
     reminders: 'Rappels',
     reminder: 'Rappel',
   },
+  menu: { open: 'Ouvrir le menu', close: 'Fermer le menu' },
   home: {
     fasting: 'Jeûne en cours',
     timeLeft: 'Temps restant {{duration}}',
     leftElapsed: 'restant · écoulé {{duration}}',
     editThisFast: 'Modifier ce jeûne',
-    editFollowingFast: 'Modifier le jeûne suivant',
     eatingWindow: 'Fenêtre alimentaire',
     nextFastIn: 'Prochain jeûne dans {{duration}}',
     untilNextFast: 'avant le prochain jeûne',
