@@ -1,13 +1,11 @@
 import { Link, router } from 'expo-router';
 import { Alert, Pressable, StyleSheet, Switch, View } from 'react-native';
-import { ramadanPeriodOn } from '../engine/ramadan';
 import type { Reminder } from '../engine/reminders';
 import { clock } from '../format';
 import { hours, t } from '../i18n';
 import { rescheduleNotifications } from '../notifications';
-import { loadRamadanContext } from '../storage/ramadan';
 import { loadReminders, saveReminder } from '../storage/reminders';
-import { Button, Card, Loading, Screen, space, Text, touchMin, useColors } from '../ui';
+import { Button, Loading, Screen, space, Text, touchMin, useColors } from '../ui';
 import { useStored } from '../useStored';
 
 const summary = (r: Reminder) => {
@@ -18,8 +16,6 @@ const summary = (r: Reminder) => {
 /** The Reminders, with a switch to pause each one. */
 export default function RemindersScreen() {
   const [reminders, reload] = useStored(loadReminders);
-  // `null` without a position: the notifications then follow the Plan, so the screen says nothing.
-  const [ramadan] = useStored(loadRamadanContext);
   const c = useColors();
   if (!reminders) return <Loading />;
 
@@ -35,14 +31,6 @@ export default function RemindersScreen() {
 
   return (
     <Screen scroll>
-      {ramadan && ramadanPeriodOn(ramadan.periods, new Date()) && (
-        <Card>
-          <Text variant="strong" style={{ color: c.ramadan }}>
-            {t('reminders.ramadanMode')}
-          </Text>
-          <Text variant="small">{t('reminders.ramadanNight')}</Text>
-        </Card>
-      )}
       {reminders.length === 0 && <Text variant="small">{t('reminders.none')}</Text>}
       {reminders.map((r) => (
         <View key={r.id} style={styles.row}>

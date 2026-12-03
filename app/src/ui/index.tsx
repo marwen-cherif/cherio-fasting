@@ -17,11 +17,11 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { clock, counterParts, parseClock } from '../format';
+import { clock, counterParts } from '../format';
 import { relativeDay, t } from '../i18n';
 import { radius, space, touchMin, type, useColors } from './theme';
 
-export { radius, space, statusColors, touchMin, type, useColors } from './theme';
+export { radius, space, touchMin, type, useColors } from './theme';
 
 /** The container of every screen: themed background, 24 margin. `scroll` for forms and lists, `centered` for Home. */
 export function Screen({ children, scroll, centered }: { children: ReactNode; scroll?: boolean; centered?: boolean }) {
@@ -264,48 +264,38 @@ export function DateTime({ date, end, now }: { date: Date; end?: Date; now: Date
   );
 }
 
-/** How far `now` is between `start` and `end`, with both hours under the bar. */
-export function ProgressBar({ start, end, now, tone }: { start: Date; end: Date; now: Date; tone: 'fast' | 'eating' }) {
-  const c = useColors();
-  const span = end.getTime() - start.getTime();
-  const percent = Math.round(Math.min(1, Math.max(0, span > 0 ? (now.getTime() - start.getTime()) / span : 1)) * 100);
-  return (
-    <View style={styles.progress}>
-      <View
-        style={[styles.track, { backgroundColor: c.border }]}
-        accessibilityRole="progressbar"
-        accessibilityValue={{ min: 0, max: 100, now: percent }}
-      >
-        <View style={[styles.fillBar, { width: `${percent}%`, backgroundColor: tone === 'fast' ? c.accent : c.eating }]} />
-      </View>
-      <View style={styles.ends}>
-        <DateTime date={start} now={now} />
-        <DateTime date={end} now={now} />
-      </View>
-    </View>
-  );
+/** Asks for a day, then a time of day in 24 h, with Android's own pickers. Days after `max` cannot be picked. */
+export function pickDateTime(value: Date, onPick: (d: Date) => void, max?: Date) {
+  DateTimePickerAndroid.open({
+    value,
+    mode: 'date',
+    maximumDate: max,
+    onChange: (event, day) =>
+      event.type === 'set' &&
+      day &&
+      DateTimePickerAndroid.open({
+        value,
+        mode: 'time',
+        is24Hour: true,
+        onChange: (e, time) =>
+          e.type === 'set' && time && onPick(new Date(day.getFullYear(), day.getMonth(), day.getDate(), time.getHours(), time.getMinutes())),
+      }),
+  });
 }
 
-/** A time of day ("19:00"), picked with Android's own time picker in 24 h. */
-export function TimeField({ value, onChange, accessibilityLabel }: { value: string; onChange: (clock: string) => void; accessibilityLabel: string }) {
+/** A day and a time of day ("yesterday 19:30"), picked with pickDateTime. */
+export function DateTimeField({ value, onChange, accessibilityLabel, max }: { value: Date; onChange: (d: Date) => void; accessibilityLabel: string; max?: Date }) {
   const c = useColors();
-  const open = () => {
-    const at = parseClock(value) ?? { hour: 12, minute: 0 };
-    DateTimePickerAndroid.open({
-      value: new Date(2000, 0, 1, at.hour, at.minute),
-      mode: 'time',
-      is24Hour: true,
-      onChange: (event, date) => event.type === 'set' && date && onChange(clock(date)),
-    });
-  };
+  const open = () => pickDateTime(value, onChange, max);
+  const text = `${relativeDay(value, new Date())} ${clock(value)}`;
   return (
     <Pressable
       onPress={open}
       style={[styles.timeField, { backgroundColor: c.surface, borderColor: c.borderStrong }]}
       accessibilityRole="button"
-      accessibilityLabel={`${accessibilityLabel}, ${value}`}
+      accessibilityLabel={`${accessibilityLabel}, ${text}`}
     >
-      <RNText style={[styles.timeText, { color: c.text }]}>{value}</RNText>
+      <RNText style={[styles.timeText, { color: c.text }]}>{text}</RNText>
     </Pressable>
   );
 }
@@ -345,10 +335,6 @@ const styles = StyleSheet.create({
   notice: { alignSelf: 'stretch', borderRadius: radius.md, padding: space[4], gap: space[3] },
   unit: { fontSize: 24, fontWeight: '400' },
   time: { fontWeight: '600', fontVariant: ['tabular-nums'] },
-  progress: { alignSelf: 'stretch', gap: space[2], marginTop: space[4] },
-  track: { height: 6, borderRadius: radius.pill, overflow: 'hidden' },
-  fillBar: { height: '100%', borderRadius: radius.pill },
-  ends: { flexDirection: 'row', justifyContent: 'space-between' },
   timeField: {
     alignSelf: 'flex-start',
     minHeight: touchMin,

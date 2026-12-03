@@ -1,106 +1,116 @@
-import { Link } from 'expo-router';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Alert } from 'react-native';
-import { currentState, currentStreak, declaredFor, fastStartingNow, latestStartedFast } from '../engine/schedule';
-import { EditFastLink } from '../EditFastLink';
-import { FastStatusCard } from '../FastStatusCard';
-import { duration } from '../format';
-import { errorText, t } from '../i18n';
+import { fastError, homeState, hoursByDay, streaks } from '../engine/fasts';
+import { dayOf } from '../engine/ramadan';
+import { errorText, hm, t } from '../i18n';
 import { PermissionsWarning } from '../PermissionsWarning';
-import { rescheduleNotifications } from '../notifications';
-import { loadOverrides, saveOverride } from '../storage/overrides';
-import { loadRamadanContext } from '../storage/ramadan';
-import { loadDeclaredStatuses } from '../storage/statuses';
-import { Button, Counter, DateTime, Loading, ProgressBar, Screen, space, Text } from '../ui';
-import { usePlanVersions } from '../usePlanVersions';
+import { StageCard } from '../StageCard';
+import { StopSheet } from '../StopSheet';
+import { loadFasts, newFast, saveFast } from '../storage/fasts';
+import { loadGoalHours } from '../storage/settings';
+import { Button, Card, Counter, DateTime, Link, Loading, pickDateTime, Screen, space, Text } from '../ui';
 import { useNow } from '../useNow';
 import { useStored } from '../useStored';
 
+/** Home, in one of three states: no fast yet, Eating window since the last fast, or a fast in progress. */
 export default function Home() {
-  const versions = usePlanVersions();
-  const [declared, reloadDeclared] = useStored(loadDeclaredStatuses);
-  const [overrides, reloadOverrides] = useStored(loadOverrides);
-  const [ramadanContext] = useStored(loadRamadanContext);
-  const ramadan = ramadanContext ?? undefined;
+  const [fasts, reload] = useStored(loadFasts);
+  const [goal] = useStored(loadGoalHours);
+  const [stopping, setStopping] = useState(false);
   const now = useNow();
-  // The streak walks back through the history: once a minute is enough, not every tick.
+  // The streak and the day's hours go through the whole history: once a minute is enough, not every tick.
   const minute = Math.floor(now.getTime() / 60_000);
-  const streak = useMemo(
-    () => versions && declared && overrides && currentStreak(versions, new Date(minute * 60_000), declared, overrides, ramadan),
-    [versions, declared, overrides, ramadan, minute],
-  );
-  if (!versions || !declared || !overrides || ramadanContext === undefined) return <Loading />;
+  const day = useMemo(() => {
+    if (!fasts || goal === undefined) return undefined;
+    const at = new Date(minute * 60_000);
+    return { streak: streaks(fasts, goal, at).current, todayMs: hoursByDay(fasts).get(dayOf(at)) ?? 0 };
+  }, [fasts, goal, minute]);
+  if (!fasts || !day) return <Loading />;
 
-  const state = currentState(versions, now, declared, overrides, ramadan);
-  const latest = latestStartedFast(versions, now, overrides, ramadan);
-  const pending = versions.find((v) => v.effectiveFrom > now);
-  // The Eating window opened when the latest Fast ended, or when it was broken.
-  const mine = latest && declaredFor(latest, declared);
-  const eatingSince = latest && (mine?.status === 'broken' ? mine.brokenAt : latest.end);
+  const state = homeState(fasts, now);
 
-  // When the user starts fasting before the planned time: the next Fast starts now.
-  const startNow = async () => {
-    const result = fastStartingNow(versions, new Date(), declared, overrides, ramadan);
-    if ('error' in result) return Alert.alert(t('home.cantStart'), errorText(result.error));
+  const start = async (at: Date) => {
+    const fast = newFast(at);
+    const error = fastError(fasts, fast, new Date());
+    if (error) return Alert.alert(t('home.cantStart'), errorText(error));
     try {
-      await saveOverride(result.override);
-      rescheduleNotifications();
-      reloadOverrides();
+      await saveFast(fast);
+      reload();
     } catch (e) {
       Alert.alert(t('common.fastNotSaved'), String(e));
     }
   };
 
+  const startButtons = (
+    <>
+      <Button label={t('home.start')} onPress={() => start(new Date())} style={{ alignSelf: 'stretch', marginTop: space[6] }} />
+      <Button label={t('home.startedEarlier')} variant="secondary" onPress={() => pickDateTime(new Date(), start, new Date())} style={{ alignSelf: 'stretch' }} />
+    </>
+  );
+  const streak = <Text variant="muted">{t('home.streak', { count: day.streak })}</Text>;
+
   return (
     <Screen centered>
       <PermissionsWarning />
-      {state.kind === 'fasting' && (
+      {state.kind === 'none' && (
         <>
-          <Counter label={t('home.fasting')} tone="fast" ms={state.remainingMs} accessibilityLabel={t('home.timeLeft', { duration: duration(state.remainingMs) })} />
-          <Text variant="muted">{t('home.leftElapsed', { duration: duration(state.elapsedMs) })}</Text>
-          <ProgressBar start={state.fast.start} end={state.fast.end} now={now} tone="fast" />
-          <EditFastLink fast={state.fast} label={t('home.editThisFast')} />
+          <Text variant="title">{t('home.noFast')}</Text>
+          <Text variant="muted" style={{ textAlign: 'center' }}>
+            {t('home.startHint')}
+          </Text>
+          {startButtons}
+          <Text variant="small" style={{ textAlign: 'center', marginTop: space[4] }}>
+            {t('home.explain')}
+          </Text>
         </>
       )}
+
       {state.kind === 'eating' && (
         <>
           <Counter
             label={t('home.eatingWindow')}
             tone="eating"
-            ms={state.untilNextFastMs}
-            accessibilityLabel={t('home.nextFastIn', { duration: duration(state.untilNextFastMs) })}
+            ms={now.getTime() - state.last.end.getTime()}
+            accessibilityLabel={t('home.eatingA11y', { duration: hm(now.getTime() - state.last.end.getTime()) })}
           />
-          <Text variant="muted">{t('home.untilNextFast')}</Text>
-          {eatingSince && eatingSince <= now ? (
-            <ProgressBar start={eatingSince} end={state.nextFast.start} now={now} tone="eating" />
-          ) : (
-            <DateTime date={state.nextFast.start} end={state.nextFast.end} now={now} />
-          )}
-          <Button label={t('home.startNow')} variant="secondary" onPress={startNow} />
-          <EditFastLink fast={state.nextFast} label={t('home.editNextFast')} />
+          <Card style={{ marginTop: space[4] }}>
+            <Text variant="label">{t('home.lastFast')}</Text>
+            <Text variant="title">{hm(state.last.end.getTime() - state.last.start.getTime())}</Text>
+            <DateTime date={state.last.start} end={state.last.end} now={now} />
+          </Card>
+          {streak}
+          <Text variant="muted">{t('home.today', { duration: hm(day.todayMs) })}</Text>
+          {startButtons}
         </>
       )}
-      {state.kind === 'none' && (
-        <Text variant="label" style={{ textAlign: 'center' }}>
-          {versions.length === 0 ? t('home.noPlan') : t('home.noFast')}
-        </Text>
+
+      {state.kind === 'fasting' && (
+        <>
+          <Counter
+            label={t('home.fasting')}
+            tone="fast"
+            ms={now.getTime() - state.fast.start.getTime()}
+            accessibilityLabel={t('home.fastingA11y', { duration: hm(now.getTime() - state.fast.start.getTime()) })}
+          />
+          <Text variant="muted">
+            {t('home.since')} <DateTime date={state.fast.start} now={now} />
+          </Text>
+          <Link href={{ pathname: '/fast/[id]', params: { id: state.fast.id } }}>{t('home.editStart')}</Link>
+          <StageCard elapsedMs={now.getTime() - state.fast.start.getTime()} />
+          {streak}
+          <Button label={t('home.stop')} onPress={() => setStopping(true)} style={{ alignSelf: 'stretch', marginTop: space[4] }} />
+          {stopping && (
+            <StopSheet
+              fast={state.fast}
+              fasts={fasts}
+              onClose={() => {
+                setStopping(false);
+                reload();
+              }}
+            />
+          )}
+        </>
       )}
-
-      {versions.length > 0 && streak !== undefined && (
-        <Text variant="muted">{t('home.streak', { count: streak })}</Text>
-      )}
-
-      {latest && <FastStatusCard key={latest.plannedStart.getTime()} fast={latest} declared={declared} now={now} onChange={reloadDeclared} />}
-
-      {pending && (
-        <Text variant="muted">
-          {t('home.newPlanFrom')} <DateTime date={pending.effectiveFrom} now={now} />
-        </Text>
-      )}
-
-      <Link href="/plan" asChild>
-        <Button label={versions.length === 0 ? t('home.setUpPlan') : t('home.editPlan')} style={{ marginTop: space[8] }} />
-      </Link>
     </Screen>
   );
 }

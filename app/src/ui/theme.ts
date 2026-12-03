@@ -1,5 +1,4 @@
 import { useColorScheme, type TextStyle } from 'react-native';
-import type { FastStatus } from '../engine/schedule';
 
 // Values and contrast ratios: docs/adr/0003-design-system-maison.md and the "Cherio Fasting" design system.
 const light = {
@@ -62,12 +61,3 @@ export const type = {
   /** Chevrons ‹ › of the month navigation. */
   icon: { fontSize: 28, lineHeight: 32 },
 } satisfies Record<string, TextStyle>;
-
-/** Fill and text colour of a day in the calendar, by the status of its Fast. */
-export const statusColors = (c: Colors): Record<FastStatus, { fill: string; border: string; text: string }> => ({
-  completed: { fill: c.accent, border: c.accent, text: c.onAccent },
-  broken: { fill: c.danger, border: c.danger, text: c.onDanger },
-  skipped: { fill: c.skipped, border: c.skipped, text: c.onSkipped },
-  inProgress: { fill: 'transparent', border: c.accent, text: c.text },
-  planned: { fill: 'transparent', border: c.border, text: c.textMuted },
-});

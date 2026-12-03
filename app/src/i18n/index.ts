@@ -1,8 +1,9 @@
 // ADR-0004: the app speaks the phone's language, French or English, and English for any other.
 import { getLocales } from 'expo-localization';
 import i18n from 'i18next';
-import type { StartNowError } from '../engine/schedule';
-import { clock } from '../format';
+import type { FastError } from '../engine/fasts';
+import { HOUR_MS, type Stage } from '../engine/stages';
+import { clock, pad } from '../format';
 import type { BackupError } from '../storage/backupFormat';
 import en from './en';
 import fr from './fr';
@@ -61,10 +62,8 @@ export function relativeDay(d: Date, now: Date): string {
 export const longDay = (d: Date) => d.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
 /** The text of an error the engine or the backup format returns as a code. */
-export function errorText(e: StartNowError | BackupError): string {
+export function errorText(e: FastError | BackupError): string {
   switch (e.code) {
-    case 'brokenOutside':
-      return t('errors.brokenOutside', { time: clock(e.brokenAt) });
     case 'overlap':
       return t('errors.overlap', { date: dayAndClock(e.start) });
     case 'version':
@@ -76,3 +75,15 @@ export function errorText(e: StartNowError | BackupError): string {
       return t(`errors.${e.code}`);
   }
 }
+
+/** 16 h 42: a length in hours and minutes, rounded down to the minute. */
+export const hm = (ms: number) => {
+  const minutes = Math.floor(Math.max(0, ms) / 60_000);
+  return t('common.hm', { h: Math.floor(minutes / 60), m: pad(minutes % 60) });
+};
+
+/** "12 h", or "5 days" from two days on: when a Stage is reached. */
+export const stageAfter = (s: Stage) => {
+  const h = s.afterMs / HOUR_MS;
+  return h < 48 ? t('common.hours', { n: h }) : t('stage.days', { n: h / 24 });
+};

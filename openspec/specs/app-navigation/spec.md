@@ -6,11 +6,11 @@ Décrit comment l'utilisateur passe de l'accueil aux autres écrans de l'app : l
 ## Requirements
 
 ### Requirement: Menu de l'accueil
-L'accueil SHALL afficher dans son en-tête, en haut à gauche, un bouton de menu. Ce bouton SHALL ouvrir un panneau latéral gauche qui liste, dans cet ordre, Historique, Statistiques, Rappels et Réglages, avec les libellés de la langue du téléphone.
+L'accueil SHALL afficher dans son en-tête, en haut à gauche, un bouton de menu. Ce bouton SHALL ouvrir un panneau latéral gauche qui liste, dans cet ordre, Calendrier, Statistiques, Étapes du jeûne, Rappels et Réglages, avec les libellés de la langue du téléphone.
 
 #### Scenario: Ouvrir le menu
 - **WHEN** l'utilisateur appuie sur le bouton de menu de l'accueil
-- **THEN** un panneau s'ouvre depuis la gauche avec les lignes Historique, Statistiques, Rappels et Réglages
+- **THEN** un panneau s'ouvre depuis la gauche avec les lignes Calendrier, Statistiques, Étapes du jeûne, Rappels et Réglages
 - **AND** le reste de l'accueil est assombri
 
 #### Scenario: Le bouton de menu n'est que sur l'accueil
@@ -41,24 +41,27 @@ Le menu SHALL se fermer, sans changer d'écran, par sa croix, par un appui sur l
 - **THEN** le menu se ferme et l'accueil est inchangé
 
 ### Requirement: Ce qui reste sur l'accueil
-L'accueil MUST NOT afficher de lien vers Historique, Statistiques, Rappels ou Réglages en dehors du menu. Le bouton du Plan (« Modifier mon plan », ou « Configurer mon plan » sans Plan) SHALL rester sur l'accueil.
+L'accueil MUST NOT afficher de lien vers Calendrier, Statistiques, Étapes du jeûne, Rappels ou Réglages en dehors du menu, à une exception près : pendant un Fast, la carte de l'étape SHALL proposer « Voir toutes les étapes ». L'accueil MUST NOT afficher de bouton du Plan.
 
 #### Scenario: Accueil allégé
-- **WHEN** l'utilisateur ouvre l'app, menu fermé
-- **THEN** l'accueil montre le bouton du Plan
-- **AND** aucun lien Historique, Statistiques, Rappels ou Réglages n'est visible
+- **WHEN** l'utilisateur ouvre l'app, menu fermé, sans jeûne en cours
+- **THEN** l'accueil montre « Démarrer le jeûne » et « J'ai commencé plus tôt »
+- **AND** aucun lien Calendrier, Statistiques, Étapes du jeûne, Rappels, Réglages ou Plan n'est visible
+
+#### Scenario: Pendant un jeûne
+- **WHEN** un Fast est en cours
+- **THEN** la carte de l'étape montre « Voir toutes les étapes », qui ouvre l'écran Étapes du jeûne
 
 ### Requirement: Modifier un Fast depuis l'accueil
-Pendant un Fast, l'accueil SHALL proposer de modifier ce Fast et MUST NOT proposer de modifier le Fast suivant. Le Fast suivant SHALL rester modifiable depuis l'accueil une fois l'Eating window ouverte.
+Pendant un Fast, l'accueil SHALL proposer « Modifier l'heure de début » pour ce Fast. Entre deux jeûnes, l'accueil MUST NOT proposer de modifier un Fast : les Fasts terminés se modifient depuis le détail d'un jour du Calendrier.
 
 #### Scenario: Pendant un Fast
 - **WHEN** un Fast est en cours
-- **THEN** l'accueil montre « Modifier ce jeûne »
-- **AND** ne montre pas « Modifier le jeûne suivant »
+- **THEN** l'accueil montre « Modifier l'heure de début »
 
 #### Scenario: Pendant l'Eating window
-- **WHEN** l'Eating window est ouverte
-- **THEN** l'accueil montre « Modifier le prochain jeûne »
+- **WHEN** aucun Fast n'est en cours et la Fenêtre alimentaire est ouverte
+- **THEN** l'accueil ne montre aucun lien pour modifier un Fast
 
 ### Requirement: Accessibilité et thèmes du menu
 Le bouton de menu et la croix SHALL être annoncés comme des boutons avec un libellé parlé (« Ouvrir le menu », « Fermer le menu ») dans la langue du téléphone. Chaque zone tactile du menu SHALL faire au moins 48 de haut. Le menu SHALL suivre le thème clair ou sombre du système.

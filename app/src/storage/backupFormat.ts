@@ -63,6 +63,7 @@ export const ENTITIES: Entity[] = [
     unique: 'hijri_year',
     valid: (r) => (r.days === 29 || r.days === 30) && /^\d{4}-\d{2}-\d{2}$/.test(String(r.start)),
   },
+  { table: 'fasts', key: 'id', valid: (r) => r.end_at === null || Number(r.end_at) > Number(r.start_at) },
 ];
 
 const FORMAT = 'cherio-fasting';

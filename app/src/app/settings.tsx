@@ -1,32 +1,50 @@
 import { useEffect, useState } from 'react';
 import { Alert, StyleSheet, Switch, View } from 'react-native';
 import { AccountSection } from '../AccountSection';
-import { EATING_WINDOW_ENDING_MINUTES, type NotificationKind, type NotificationSettings } from '../engine/notifications';
+import type { NotificationKind, NotificationSettings } from '../engine/notifications';
 import { errorText, t } from '../i18n';
 import { rescheduleNotifications } from '../notifications';
 import { PermissionsWarning } from '../PermissionsWarning';
 import { PrayerTimesSection } from '../PrayerTimesSection';
 import { RamadanSection } from '../RamadanSection';
 import { exportBackup, importBackup } from '../storage/backup';
-import { loadNotificationSettings, saveNotificationSetting, saveSuhoorMinutes, SUHOOR_MINUTES_CHOICES } from '../storage/settings';
+import {
+  GOAL_CHOICES,
+  loadGoalHours,
+  loadNotificationSettings,
+  saveGoalHours,
+  saveNotificationSetting,
+  saveSuhoorMinutes,
+  SUHOOR_MINUTES_CHOICES,
+} from '../storage/settings';
 import { Button, Chip, Loading, Row, Screen, space, Text, useColors } from '../ui';
 
 const kinds = (): { kind: NotificationKind; label: string }[] => [
-  { kind: 'fastStart', label: t('settings.fastStart') },
-  { kind: 'fastEnd', label: t('settings.fastEnd') },
-  { kind: 'eatingWindowEnding', label: t('settings.eatingWindowEnding', { minutes: EATING_WINDOW_ENDING_MINUTES }) },
   { kind: 'suhoor', label: t('settings.suhoor') },
   { kind: 'iftar', label: t('settings.iftar') },
 ];
 
 export default function SettingsScreen() {
   const [settings, setSettings] = useState<NotificationSettings>();
+  const [goal, setGoal] = useState<number>();
   const [imports, setImports] = useState(0);
   useEffect(() => {
     loadNotificationSettings().then(setSettings);
+    loadGoalHours().then(setGoal);
   }, []);
   const c = useColors();
-  if (!settings) return <Loading />;
+  if (!settings || goal === undefined) return <Loading />;
+
+  const chooseGoal = async (hours: number) => {
+    const before = goal;
+    setGoal(hours);
+    try {
+      await saveGoalHours(hours);
+    } catch (e) {
+      setGoal(before);
+      Alert.alert(t('common.settingNotSaved'), String(e));
+    }
+  };
 
   const toggle = async (kind: NotificationKind, enabled: boolean) => {
     setSettings((s) => s && { ...s, [kind]: enabled });
@@ -66,6 +84,7 @@ export default function SettingsScreen() {
       if ('error' in result) return Alert.alert(t('settings.importRefused'), errorText(result.error));
       rescheduleNotifications();
       setSettings(await loadNotificationSettings());
+      setGoal(await loadGoalHours());
       setImports((n) => n + 1);
       Alert.alert(t('settings.importDone'), t('settings.imported', { count: result.written }));
     } catch (e) {
@@ -76,6 +95,21 @@ export default function SettingsScreen() {
   return (
     <Screen scroll>
       <PermissionsWarning />
+      <Text variant="heading">{t('settings.goal')}</Text>
+      <Text variant="small">{t('settings.goalHelp')}</Text>
+      <Row>
+        {GOAL_CHOICES.map((h) => (
+          <Chip
+            key={h}
+            label={t('common.hours', { n: h })}
+            selected={goal === h}
+            onPress={() => chooseGoal(h)}
+            role="radio"
+            accessibilityLabel={t('settings.goalA11y', { hours: h })}
+          />
+        ))}
+      </Row>
+
       <Text variant="heading">{t('settings.notifications')}</Text>
       {kinds().map(({ kind, label }) => (
         <View key={kind} style={styles.row}>

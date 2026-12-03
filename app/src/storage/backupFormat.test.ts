@@ -48,6 +48,13 @@ const COLUMNS = {
     col('updated_at', 'INTEGER'),
     col('deleted', 'INTEGER', true, true),
   ],
+  fasts: [
+    col('id', 'TEXT'),
+    col('start_at', 'INTEGER'),
+    col('end_at', 'INTEGER', false),
+    col('updated_at', 'INTEGER'),
+    col('deleted', 'INTEGER', true, true),
+  ],
 };
 const plan = {
   id: 'p1',
@@ -70,8 +77,13 @@ const DATA: Tables = {
     { id: 'r2', label: 'Thé', period: 'eating', paused: 1, every_minutes: null, times: '[1170]', updated_at: 80, deleted: 0 },
   ],
   ramadan_periods: [{ id: 'y1', hijri_year: 1448, start: '2027-02-09', days: 29, updated_at: 90, deleted: 0 }],
+  fasts: [
+    { id: 'f1', start_at: 100, end_at: 160, updated_at: 60, deleted: 0 },
+    // In progress: no end yet.
+    { id: 'f2', start_at: 170, end_at: null, updated_at: 60, deleted: 0 },
+  ],
 };
-const EMPTY: Tables = { plan_versions: [], fast_statuses: [], fast_overrides: [], settings: [], reminders: [], ramadan_periods: [] };
+const EMPTY: Tables = { plan_versions: [], fast_statuses: [], fast_overrides: [], settings: [], reminders: [], ramadan_periods: [], fasts: [] };
 const NOW = new Date(1000);
 const file = (tables: object, version = 1) => JSON.stringify({ format: 'cherio-fasting', version, tables });
 
@@ -146,6 +158,8 @@ describe('backup', () => {
     ['a Reminder with no frequency', file({ reminders: [{ ...DATA.reminders[0], every_minutes: null }] }), 'reminders'],
     ['a Ramadan period of 31 days', file({ ramadan_periods: [{ ...DATA.ramadan_periods[0], days: 31 }] }), 'ramadan_periods'],
     ['a Ramadan period without a start date', file({ ramadan_periods: [{ ...DATA.ramadan_periods[0], start: 'soon' }] }), 'ramadan_periods'],
+    ['a fast that ends before it starts', file({ fasts: [{ ...DATA.fasts[0], end_at: 90 }] }), 'fasts'],
+    ['a fast that ends when it starts', file({ fasts: [{ ...DATA.fasts[0], end_at: 100 }] }), 'fasts'],
     ['a setting that is not JSON', file({ settings: [{ key: 'k', value: 'oops', updated_at: 1 }] }), 'settings'],
   ])('refuses %s, saying why', (_, text, error) => {
     const expected = typeof error === 'string' ? { code: 'malformed', table: error } : error;

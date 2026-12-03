@@ -28,8 +28,9 @@ export default function RootLayout() {
     <Menu
       title={appName}
       items={[
-        { href: '/history', label: t('screens.history') },
+        { href: '/calendar', label: t('screens.calendar') },
         { href: '/stats', label: t('screens.stats') },
+        { href: '/stages', label: t('screens.stages') },
         { href: '/reminders', label: t('screens.reminders') },
         { href: '/settings', label: t('screens.settings') },
       ]}
@@ -48,10 +49,12 @@ export default function RootLayout() {
         }}
       >
         <Stack.Screen name="index" options={{ title: appName, headerLeft: menu }} />
-        <Stack.Screen name="plan" options={{ title: t('screens.plan') }} />
         <Stack.Screen name="settings" options={{ title: t('screens.settings') }} />
-        <Stack.Screen name="fast/[plannedStart]" options={{ title: t('screens.fast') }} />
-        <Stack.Screen name="history" options={{ title: t('screens.history') }} />
+        <Stack.Screen name="fast/[id]" options={{ title: t('screens.editFast') }} />
+        <Stack.Screen name="finished/[id]" options={{ title: t('screens.finished') }} />
+        <Stack.Screen name="calendar" options={{ title: t('screens.calendar') }} />
+        <Stack.Screen name="day/[date]" options={{ title: t('screens.day') }} />
+        <Stack.Screen name="stages" options={{ title: t('screens.stages') }} />
         <Stack.Screen name="stats" options={{ title: t('screens.stats') }} />
         <Stack.Screen name="reminders" options={{ title: t('screens.reminders') }} />
         <Stack.Screen name="reminder/[id]" options={{ title: t('screens.reminder') }} />

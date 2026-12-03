@@ -8,17 +8,16 @@ import { ramadanConfirmationNotifications } from './engine/ramadan';
 import { reminderNotifications, type ReminderNotification } from './engine/reminders';
 import { clock } from './format';
 import { longDay, t } from './i18n';
-import { loadPlanVersions } from './storage/plans';
+import { loadFasts } from './storage/fasts';
 import { loadRamadanContext, loadRamadanPeriods } from './storage/ramadan';
 import { loadReminders } from './storage/reminders';
 import { loadNotificationSettings } from './storage/settings';
-import { loadOverrides } from './storage/overrides';
 import { loadDeclaredStatuses } from './storage/statuses';
 
 // shortcut: the horizon only moves forward when the app is opened, so notifications stop after
 // 14 days without opening it; upgrade to a background task (expo-background-task) if that matters.
 const HORIZON_DAYS = 14;
-// iOS keeps at most 64 scheduled notifications. The Fast ones (at most 3 a day, so 42) always go first;
+// iOS keeps at most 64 scheduled notifications. The Ramadan ones (at most 2 a day, so 28) always go first;
 // the Ramadan confirmation request comes next, then Reminders fill the rest, earliest first, and the next
 // ones follow at the next opening.
 const MAX_SCHEDULED = 60;
@@ -26,11 +25,11 @@ const CHANNEL_ID = 'fasts';
 
 /** Title and text of a Fast notification, in the app's language. */
 function fastContent({ kind, fast }: FastNotification) {
-  const time = clock(kind === 'fastStart' ? fast.end : fast.start);
+  const time = clock(fast.start);
   return { title: t(`notifications.${kind}`), body: t(`notifications.${kind}Body`, { time }) };
 }
 
-const REMINDER_WHEN = { fast: 'reminders.duringFast', eating: 'reminders.duringEating', night: 'reminders.betweenIftarAndSuhoor' } as const;
+const REMINDER_WHEN = { fast: 'reminders.duringFast', eating: 'reminders.duringEating' } as const;
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -42,11 +41,10 @@ Notifications.setNotificationHandler({
 });
 
 async function reschedule() {
-  const [versions, settings, declared, overrides, reminders, ramadan, context] = await Promise.all([
-    loadPlanVersions(),
+  const [fasts, settings, declared, reminders, ramadan, context] = await Promise.all([
+    loadFasts(),
     loadNotificationSettings(),
     loadDeclaredStatuses(),
-    loadOverrides(),
     loadReminders(),
     loadRamadanPeriods(),
     loadRamadanContext(),
@@ -61,7 +59,7 @@ async function reschedule() {
   const now = new Date();
   // The confirmation request may be weeks away: it is one notification, so it is not kept to the horizon.
   const first = [
-    ...notificationsBetween(versions, now, settings, HORIZON_DAYS, declared, overrides, context ?? undefined).map((n) => ({
+    ...notificationsBetween(now, settings, HORIZON_DAYS, declared, context ?? undefined).map((n) => ({
       at: n.at,
       ...fastContent(n),
     })),
@@ -71,7 +69,7 @@ async function reschedule() {
       body: t('notifications.confirmRamadanBody', { date: longDay(start) }),
     })),
   ];
-  const others = reminderNotifications(reminders, versions, now, HORIZON_DAYS, declared, overrides, context ?? undefined).map(
+  const others = reminderNotifications(reminders, fasts, now, HORIZON_DAYS).map(
     ({ at, label, when }: ReminderNotification) => ({ at, title: label, body: t(REMINDER_WHEN[when]) }),
   );
   for (const n of [...first, ...others.slice(0, Math.max(0, MAX_SCHEDULED - first.length))]) {

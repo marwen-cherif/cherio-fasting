@@ -1,5 +1,5 @@
 import i18n from 'i18next';
-import { errorText, hours, relativeDay } from '.';
+import { errorText, hm, hours, relativeDay } from '.';
 
 beforeAll(() => i18n.changeLanguage('fr'));
 
@@ -26,7 +26,8 @@ describe('in English', () => {
   afterAll(() => i18n.changeLanguage('fr'));
 
   it('writes the error codes and the decimals the English way', () => {
-    expect(errorText({ code: 'tooFar' })).toBe('The next fast is too far off to start now.');
+    expect(errorText({ code: 'endBeforeStart' })).toBe('The end must be after the start.');
+    expect(hm(16 * 3_600_000 + 42 * 60_000)).toBe('16h 42');
     expect(hours(90)).toBe('1.5');
   });
 });
@@ -34,6 +35,9 @@ describe('in English', () => {
 describe('en français', () => {
   it('writes the error codes and the decimals the French way', () => {
     expect(errorText({ code: 'malformed', table: 'settings' })).toBe('Un enregistrement de settings est mal formé.');
+    expect(errorText({ code: 'endBeforeStart' })).toBe('La fin doit être après le début.');
+    expect(errorText({ code: 'overlap', start: new Date(2026, 10, 23, 19, 10) })).toMatch(/^Un jeûne ne peut pas chevaucher un autre jeûne/);
+    expect(hm(23 * 3_600_000 + 5 * 60_000 + 59_000)).toBe('23 h 05');
     expect(hours(90)).toBe('1,5');
   });
 });

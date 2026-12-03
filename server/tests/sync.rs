@@ -104,6 +104,32 @@ async fn push_then_pull_gives_the_rows_back_with_a_cursor(pool: PgPool) {
     assert_eq!(next["changes"], json!([setting(60, "true")]));
 }
 
+fn fast(updated_at: i64, end_at: Option<i64>) -> Value {
+    json!({ "entity": "fasts", "row": {
+        "id": "f1", "start_at": 1_000, "end_at": end_at, "updated_at": updated_at, "deleted": 0,
+    }})
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_fast_in_progress_syncs_then_its_stop_wins(pool: PgPool) {
+    let (app, token) = signed_in(pool).await;
+    push(&app, &token, json!([fast(100, None)])).await;
+    assert_eq!(
+        pull(&app, &token, None).await["changes"],
+        json!([fast(100, None)])
+    );
+
+    push(&app, &token, json!([fast(200, Some(5_000))])).await;
+    assert_eq!(
+        push(&app, &token, json!([fast(150, None)])).await.1,
+        json!({ "applied": 0 })
+    );
+    assert_eq!(
+        pull(&app, &token, None).await["changes"],
+        json!([fast(200, Some(5_000))])
+    );
+}
+
 #[sqlx::test(migrations = false)]
 async fn the_latest_updated_at_wins_whatever_the_order_of_arrival(pool: PgPool) {
     let (app, token) = signed_in(pool).await;

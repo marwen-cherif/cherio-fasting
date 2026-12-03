@@ -4,7 +4,8 @@ import { DEFAULT_IMSAK_OFFSET_MINUTES, PRAYER_METHODS, roundPosition, type Posit
 import { db } from './db';
 
 const key = (name: NotificationKind | 'suhoorMinutes') => `notifications.${name}`;
-const SWITCHES: Record<NotificationKind, boolean> = { fastStart: true, fastEnd: true, eatingWindowEnding: true, suhoor: true, iftar: true };
+// The old switches of the Plan notifications (fastStart, fastEnd, eatingWindowEnding) stay stored, unread.
+const SWITCHES: Record<NotificationKind, boolean> = { suhoor: true, iftar: true };
 export const SUHOOR_MINUTES_CHOICES = [15, 30, 45, 60] as const;
 
 export async function loadNotificationSettings(): Promise<NotificationSettings> {
@@ -126,3 +127,16 @@ async function save(key: string, value: unknown) {
     Date.now(),
   );
 }
+
+/** The Daily goal, in hours: 12 to 24, 16 by default (design.md, D8). */
+export const GOAL_CHOICES = [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24] as const;
+export const DEFAULT_GOAL_HOURS = 16;
+
+export async function loadGoalHours(): Promise<number> {
+  const row = await (await db()).getFirstAsync<{ value: string }>("SELECT value FROM settings WHERE key = 'fasts.goalHours'");
+  const v: unknown = row && JSON.parse(row.value);
+  // An imported backup only guarantees valid JSON: anything else keeps the default.
+  return GOAL_CHOICES.some((g) => g === v) ? (v as number) : DEFAULT_GOAL_HOURS;
+}
+
+export const saveGoalHours = (hours: number) => save('fasts.goalHours', hours);

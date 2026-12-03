@@ -116,6 +116,17 @@ const ENTITIES: &[Entity] = &[
         ],
     },
     Entity {
+        table: "fasts",
+        key: "id",
+        columns: &[
+            text("id"),
+            int("start_at"),
+            nullable(int("end_at")),
+            int("updated_at"),
+            int("deleted"),
+        ],
+    },
+    Entity {
         table: "settings",
         key: "key",
         columns: &[text("key"), text("value"), int("updated_at")],
